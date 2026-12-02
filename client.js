@@ -797,6 +797,7 @@ window.__ModuleLoader__.load({
           : null,
         h('div', { className: 'pf-note' }, t('note')),
         h(ScanDialog, {
+          key: scan === null ? 'closed' : scan.entry.name + '@' + scan.version,
           scan, t,
           onCancel: () => { setScan(null) },
           onConfirm: confirmScan,
