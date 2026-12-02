@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
       sortName: '名称',
       installed: '已安装 v{version}',
       update: '更新到 v{version}',
+      updateHint: '打开已安装页，在那里完成更新',
       updateBadge: '有新版',
       scanTitle: '安装前安全检查',
       scanSubtitle: '{name}@{version}',
@@ -89,6 +90,7 @@ window.__ModuleLoader__.load({
       sortName: 'Name',
       installed: 'Installed v{version}',
       update: 'Update to v{version}',
+      updateHint: 'Open the Installed page and finish the update there',
       updateBadge: 'Update',
       scanTitle: 'Pre-install safety scan',
       scanSubtitle: '{name}@{version}',
@@ -475,7 +477,7 @@ window.__ModuleLoader__.load({
     }
 
     function FinderRow(props) {
-      const { entry, install, onScan, installed, language, t } = props
+      const { entry, install, onScan, onOpen, installed, language, t } = props
       const [broken, setBroken] = useState(false)
       const description = entry.description?.[language] ?? entry.description?.en ?? entry.description?.zh
       const meta = [entry.owner, categoryLabel(entry.category, language)].filter(Boolean).join(' · ')
@@ -521,8 +523,13 @@ window.__ModuleLoader__.load({
               }, t('install'))
             : hasUpdate
               ? h('button', {
-                  type: 'button', className: 'pf-install',
-                  onClick: () => { startScan(latest) },
+                  type: 'button', className: 'pf-install', title: t('updateHint'),
+                  onClick: () => {
+                    // The page's update slot only handles Git bundles; registry packages update on the
+                    // Installed page, so jump there and let its own version check offer the update.
+                    if (typeof onOpen === 'function') onOpen(entry.name)
+                    else startScan(latest)
+                  },
                 }, t('update', { version: latest }))
               : null))
     }
@@ -602,6 +609,7 @@ window.__ModuleLoader__.load({
     function FinderTab(props) {
       const t = props.t
       const install = props.install
+      const openPackage = props.openPackage
       const [catalog, setCatalog] = useState(null)
       const [status, setStatus] = useState('loading')
       const [refreshing, setRefreshing] = useState(false)
@@ -755,7 +763,7 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'pf-state' }, t('empty'))
               : h('div', { className: 'pf-list' },
                   shown.map(entry => h(FinderRow, {
-                    key: entry.name, entry, install, onScan: scanEntry, installed, language, t,
+                    key: entry.name, entry, install, onScan: scanEntry, onOpen: openPackage, installed, language, t,
                   }))),
         results.length > shown.length
           ? h('button', { type: 'button', className: 'pf-more', onClick: () => { setLimit(limit + PAGE_SIZE) } },
