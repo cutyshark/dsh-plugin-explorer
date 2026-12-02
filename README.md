@@ -55,17 +55,22 @@ upstream community index (`dsh-plugin-catalog` on jsDelivr) for the rest of the 
 
 ## Releases
 
-Publishing runs from GitHub Actions through npm trusted publishing (OIDC), so no npm token is
-stored in the repository or in CI:
+Publishing runs from GitHub Actions. Prefer npm trusted publishing (OIDC), which stores no npm
+token in the repository or in CI:
 
-1. Bump `version` in `package.json` (for example `0.1.1`) and commit it.
-2. Push a matching tag: `git tag v0.1.1 && git push origin v0.1.1`.
+1. Bump `version` in `package.json` (for example `0.1.2`) and commit it.
+2. Push a matching tag: `git tag v0.1.2 && git push origin v0.1.2`.
 3. `.github/workflows/publish.yml` checks the tag against `package.json`, requests an OIDC token,
    and runs `npm publish --provenance --access public`.
 
 Configure the trusted publisher once on npm: **dsh-plugin-explorer → Settings → Trusted
 publishing → GitHub Actions**, with the repository owner, repository name, and workflow filename
 `publish.yml`. The job needs the `id-token: write` permission declared in the workflow.
+
+While trusted publishing cannot be configured, the workflow falls back to an **`NPM_TOKEN`**
+repository secret: create a granular npm token with publish access, add it under **Settings →
+Secrets and variables → Actions**, and keep the `NODE_AUTH_TOKEN` env block on the Publish step.
+Remove that block once the trusted publisher is configured.
 
 ## License
 
