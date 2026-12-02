@@ -1,0 +1,60 @@
+{
+  "name": "dsh-plugin-explorer",
+  "version": "0.1.0",
+  "description": "Search the community plugin catalog from the Plugins page and install a matching bundle in one click.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/murphyliu/dsh-plugin-explorer.git"
+  },
+  "homepage": "https://github.com/murphyliu/dsh-plugin-explorer#readme",
+  "bugs": {
+    "url": "https://github.com/murphyliu/dsh-plugin-explorer/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./data/plugins.json": "./data/plugins.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "data",
+    "locale",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "scripts"
+  ],
+  "scripts": {
+    "build:data": "node scripts/build-data.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "plugin-marketplace",
+    "plugin-search"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  }
+}

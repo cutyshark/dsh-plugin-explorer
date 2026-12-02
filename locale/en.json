@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Plugin search",
+    "description": "Adds a Search tab to the Plugins page: type a plugin name, author, or keyword to search 7,000+ installable community plugins from a bundled catalog, then install one through the normal confirmation dialog. The catalog ships with the plugin, so searching needs no network; use Refresh catalog to read the newest community index."
+  }
+}
