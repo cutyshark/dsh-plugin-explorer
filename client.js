@@ -55,6 +55,8 @@ window.__ModuleLoader__.load({
       networkHosts: '网络目标：{hosts}',
       networkNone: '未发现网络目标',
       hitsTitle: '命中规则（{count}）',
+      showAllHits: '展开其余 {count} 条',
+      showLess: '收起',
       noHits: '未命中任何规则',
       notesLine: '另有 {count} 条扫描提示',
       confirmInstall: '确认安装',
@@ -107,6 +109,8 @@ window.__ModuleLoader__.load({
       networkHosts: 'Network targets: {hosts}',
       networkNone: 'No network targets found',
       hitsTitle: 'Rule hits ({count})',
+      showAllHits: 'Show {count} more',
+      showLess: 'Show less',
       noHits: 'No rules matched',
       notesLine: '{count} additional scan notes',
       confirmInstall: 'Install',
@@ -236,10 +240,16 @@ window.__ModuleLoader__.load({
         padding: 16px; background: rgba(0, 0, 0, 0.45);
       }
       .pf-dialog {
-        width: min(720px, 100%); max-height: min(80vh, 760px); overflow: auto;
+        width: min(620px, 100%); max-height: min(76vh, 680px); overflow: hidden;
         background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1);
-        border-radius: 14px; padding: 20px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.32);
-        display: flex; flex-direction: column; gap: 12px;
+        border-radius: 14px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.32);
+        display: flex; flex-direction: column;
+      }
+      .pf-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; }
+      .pf-dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 18px 12px; display: flex; flex-direction: column; gap: 10px; }
+      .pf-dialog-foot {
+        flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 18px 14px;
+        border-top: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1);
       }
       .pf-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
       .pf-dialog-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary); }
@@ -256,6 +266,8 @@ window.__ModuleLoader__.load({
       .pf-verdict-block { color: light-dark(#cf222e, #f85149); }
       .pf-scan-meta { font-size: 12px; color: var(--dsw-alias-label-secondary); display: flex; flex-wrap: wrap; gap: 4px 14px; }
       .pf-hits { display: flex; flex-direction: column; gap: 6px; }
+      .pf-hits-block { display: flex; flex-direction: column; gap: 6px; }
+      .pf-hits-more { align-self: flex-start; margin-top: 2px; }
       .pf-hits-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); margin-top: 4px; }
       .pf-hit {
         font-size: 11px; line-height: 16px; padding: 8px 10px; border-radius: 8px;
@@ -271,7 +283,7 @@ window.__ModuleLoader__.load({
       .pf-hit-hint { margin-top: 4px; color: var(--dsw-alias-label-secondary); }
       .pf-recs { margin: 0; padding-left: 18px; font-size: 11px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
       .pf-disclaimer { font-size: 10px; line-height: 15px; color: var(--dsw-alias-label-secondary); }
-      .pf-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+      .pf-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
       .pf-button {
         border: 1px solid var(--dsw-alias-border-l1); background: transparent; color: var(--dsw-alias-label-primary);
         border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 12px; cursor: pointer;
@@ -536,6 +548,7 @@ window.__ModuleLoader__.load({
 
     function ScanDialog(props) {
       const { scan, t, onCancel, onConfirm } = props
+      const [showAll, setShowAll] = useState(false)
       if (scan === null || scan === undefined) return null
       const { entry, version, status, result, error } = scan
       const verdict = result?.verdict
@@ -546,6 +559,23 @@ window.__ModuleLoader__.load({
       const hosts = Array.isArray(result?.network?.hosts) ? result.network.hosts : []
       const hits = Array.isArray(result?.hits) ? result.hits : []
       const recommendations = Array.isArray(result?.recommendations) ? result.recommendations : []
+      const severityRank = { high: 0, medium: 1, low: 2 }
+      const sortedHits = [...hits].sort((a, b) => (severityRank[a.severity] ?? 3) - (severityRank[b.severity] ?? 3))
+      // Low-severity rows are mostly noisy contextual matches, so they stay folded until asked for.
+      const importantHits = sortedHits.filter(hit => hit.severity !== 'low')
+      const visibleHits = showAll
+        ? sortedHits
+        : importantHits.length > 0 ? importantHits.slice(0, 6) : sortedHits.slice(0, 3)
+      const hiddenHits = sortedHits.length - visibleHits.length
+      const confirmButton = status === 'ready'
+        ? h('button', {
+            type: 'button', className: 'pf-button ' + (verdict === 'BLOCK' ? 'pf-button-danger' : 'pf-button-primary'),
+            onClick: () => onConfirm({ skipScan: false }),
+          }, confirmLabel)
+        : h('button', {
+            type: 'button', className: 'pf-button',
+            onClick: () => onConfirm({ skipScan: true }),
+          }, t('skipScan'))
       return h('div', {
         className: 'pf-overlay',
         onMouseDown: event => { if (event.target === event.currentTarget) onCancel() },
@@ -558,52 +588,48 @@ window.__ModuleLoader__.load({
               h('h3', { className: 'pf-dialog-title' }, t('scanTitle')),
               h('div', { className: 'pf-dialog-sub' }, entry.name + (version ? '@' + version : ''))),
             h('button', { type: 'button', className: 'pf-close', 'aria-label': t('cancel'), onClick: onCancel }, '×')),
-          status === 'scanning'
-            ? h('div', { className: 'pf-state', role: 'status' }, t('scanning'))
-            : status === 'failed'
-              ? h('div', null,
-                  h('div', { className: 'pf-verdict pf-verdict-block', style: { marginBottom: 6 } }, t('scanFailed')),
-                  h('div', { className: 'pf-note', style: { marginBottom: 10 } }, t('scanFailedHint')),
-                  h('div', { className: 'pf-note' }, error ?? ''))
-              : h('div', null,
-                  h('div', { className: 'pf-verdict' },
-                    h('span', { className: 'pf-verdict-badge ' + verdictClass }, verdictText),
-                    h('span', { className: 'pf-scan-meta' },
-                      h('span', null, t('summaryLine', summary)),
-                      h('span', null, t('filesScanned', { count: result.filesScanned ?? 0 })),
-                      result.cached === true ? h('span', null, t('scanCached')) : null)),
-                  h('div', { className: 'pf-scan-meta', style: { marginTop: 8 } },
-                    h('span', null, hosts.length === 0 ? t('networkNone') : t('networkHosts', { hosts: hosts.join(', ') }))),
-                  hits.length === 0
-                    ? h('div', { className: 'pf-notes', style: { marginTop: 8 } }, t('noHits'))
-                    : h('div', null,
-                        h('div', { className: 'pf-hits-title' }, t('hitsTitle', { count: hits.length })),
-                        h('div', { className: 'pf-hits' },
-                          hits.slice(0, 40).map((hit, index) => h('div', {
-                            key: index, className: 'pf-hit', 'data-sev': hit.severity,
-                          },
-                            h('div', { className: 'pf-hit-head' },
-                              h('span', { className: 'pf-hit-rule' }, severityLabel(hit.severity, t) + ' · ' + hit.rule),
-                              h('span', { className: 'pf-hit-file' }, hit.file + ':' + hit.line)),
-                            h('div', { className: 'pf-hit-evidence' }, hit.evidence ?? ''),
-                            hit.hint === undefined ? null : h('div', { className: 'pf-hit-hint' }, hit.hint))))),
-                  (result.notes ?? 0) > 0 ? h('div', { className: 'pf-note', style: { marginTop: 6 } }, t('notesLine', { count: result.notes })) : null,
-                  recommendations.length === 0 ? null : h('ul', { className: 'pf-recs', style: { marginTop: 8 } },
-                    recommendations.slice(0, 4).map((text, index) => h('li', { key: index }, text))),
-                  h('div', { className: 'pf-disclaimer', style: { marginTop: 10 } }, t('scanDisclaimer'))),
-          h('div', { className: 'pf-dialog-actions' },
-            h('button', { type: 'button', className: 'pf-button', onClick: onCancel }, t('cancel')),
+          h('div', { className: 'pf-dialog-body' },
             status === 'scanning'
-              ? null
+              ? h('div', { className: 'pf-state', role: 'status' }, t('scanning'))
               : status === 'failed'
-                ? h('button', {
-                    type: 'button', className: 'pf-button pf-button-danger',
-                    onClick: () => onConfirm({ skipScan: true }),
-                  }, t('skipScan'))
-                : h('button', {
-                    type: 'button', className: 'pf-button ' + (verdict === 'BLOCK' ? 'pf-button-danger' : 'pf-button-primary'),
-                    onClick: () => onConfirm({ skipScan: false }),
-                  }, confirmLabel))))
+                ? h('div', null,
+                    h('div', { className: 'pf-verdict pf-verdict-block', style: { marginBottom: 6 } }, t('scanFailed')),
+                    h('div', { className: 'pf-note', style: { marginBottom: 10 } }, t('scanFailedHint')),
+                    h('div', { className: 'pf-note' }, error ?? ''))
+                : h('div', null,
+                    h('div', { className: 'pf-verdict' },
+                      h('span', { className: 'pf-verdict-badge ' + verdictClass }, verdictText),
+                      h('span', { className: 'pf-scan-meta' },
+                        h('span', null, t('summaryLine', summary)),
+                        h('span', null, t('filesScanned', { count: result.filesScanned ?? 0 })),
+                        result.cached === true ? h('span', null, t('scanCached')) : null)),
+                    h('div', { className: 'pf-scan-meta', style: { marginTop: 8 } },
+                      h('span', null, hosts.length === 0 ? t('networkNone') : t('networkHosts', { hosts: hosts.join(', ') }))),
+                    hits.length === 0
+                      ? h('div', { className: 'pf-notes', style: { marginTop: 8 } }, t('noHits'))
+                      : h('div', { className: 'pf-hits-block' },
+                          h('div', { className: 'pf-hits-title' }, t('hitsTitle', { count: sortedHits.length })),
+                          h('div', { className: 'pf-hits' },
+                            visibleHits.map((hit, index) => h('div', {
+                              key: index, className: 'pf-hit', 'data-sev': hit.severity,
+                            },
+                              h('div', { className: 'pf-hit-head' },
+                                h('span', { className: 'pf-hit-rule' }, severityLabel(hit.severity, t) + ' · ' + hit.rule),
+                                h('span', { className: 'pf-hit-file' }, hit.file + ':' + hit.line)),
+                              h('div', { className: 'pf-hit-evidence' }, hit.evidence ?? ''),
+                              hit.hint === undefined ? null : h('div', { className: 'pf-hit-hint' }, hit.hint)))),
+                          hiddenHits <= 0 ? null : h('button', {
+                            type: 'button', className: 'pf-link pf-hits-more',
+                            onClick: () => { setShowAll(value => !value) },
+                          }, showAll ? t('showLess') : t('showAllHits', { count: hiddenHits }))),
+                    (result.notes ?? 0) > 0 ? h('div', { className: 'pf-note', style: { marginTop: 6 } }, t('notesLine', { count: result.notes })) : null,
+                    recommendations.length === 0 ? null : h('ul', { className: 'pf-recs', style: { marginTop: 8 } },
+                      recommendations.slice(0, 4).map((text, index) => h('li', { key: index }, text))))),
+          h('div', { className: 'pf-dialog-foot' },
+            h('div', { className: 'pf-disclaimer' }, t('scanDisclaimer')),
+            h('div', { className: 'pf-dialog-actions' },
+              h('button', { type: 'button', className: 'pf-button', onClick: onCancel }, t('cancel')),
+              confirmButton))))
     }
 
     function FinderTab(props) {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-explorer",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Search the community plugin catalog, run a pre-install safety scan, filter by category and update installed bundles from the Plugins page.",
   "license": "MIT",
   "repository": {
