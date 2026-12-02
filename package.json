@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "dsh-plugin-explorer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Search the community plugin catalog from the Plugins page and install a matching bundle in one click.",
   "license": "MIT",
   "repository": {
