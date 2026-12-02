@@ -1,5 +1,5 @@
-// Verification: Host catalog route + client search pipeline against the bundled directory.
-// Usage: node scripts/verify.mjs [--refresh]
+// Verification: Host routes (catalog/scan/installed) + client search and filter pipeline.
+// Usage: node scripts/verify.mjs [--refresh] [--scan]
 import { apply } from '../index.js'
 
 let failures = 0
@@ -15,10 +15,41 @@ const scope = {
   connection: { fetch: { register(route) { routes.push(route); return async () => {} } } },
 }
 apply({ inject(_deps, callback) { callback(scope) } })
-check('host registers one GET route', routes.length === 1 && routes[0].methods.join() === 'GET')
-check('route path is absolute below /api', routes[0]?.path === '/api/plugin-finder/catalog.json')
+check('host registers three GET routes', routes.length === 3 && routes.every(route => route.methods.join() === 'GET'))
+check('catalog route is absolute below /api', routes.some(route => route.path === '/api/plugin-finder/catalog.json'))
+check('scan route is absolute below /api', routes.some(route => route.path === '/api/plugin-finder/scan.json'))
+check('installed route is absolute below /api', routes.some(route => route.path === '/api/plugin-finder/installed.json'))
 
-const bundledResponse = await routes[0].fetch(new Request('http://127.0.0.1:1/api/plugin-finder/catalog.json'))
+const catalogRoute = routes.find(route => route.path === '/api/plugin-finder/catalog.json')
+const scanRoute = routes.find(route => route.path === '/api/plugin-finder/scan.json')
+const installedRoute = routes.find(route => route.path === '/api/plugin-finder/installed.json')
+
+const installedResponse = await installedRoute.fetch(new Request('http://127.0.0.1:1/api/plugin-finder/installed.json'))
+const installedBody = JSON.parse(await installedResponse.text())
+check('installed route answers 200 with a plugins array', installedResponse.status === 200 && Array.isArray(installedBody.plugins))
+check('installed entries carry name and hasUpdate', installedBody.plugins.every(p => typeof p.name === 'string' && typeof p.hasUpdate === 'boolean'))
+
+const badScan = await scanRoute.fetch(new Request('http://127.0.0.1:1/api/plugin-finder/scan.json'))
+check('scan route rejects a missing package name', badScan.status === 400)
+
+if (process.argv.includes('--scan')) {
+  const target = 'dsh-plugin-explorer@0.1.2'
+  const scanned = await scanRoute.fetch(new Request('http://127.0.0.1:1/api/plugin-finder/scan.json?name=dsh-plugin-explorer&version=0.1.2'))
+  const text = await scanned.text()
+  let payload
+  try { payload = JSON.parse(text) } catch { payload = undefined }
+  check(`scan ${target} answers 200 json`, scanned.status === 200 && payload !== undefined)
+  if (scanned.status !== 200) console.log('  scan error:', text.slice(0, 300))
+  else {
+    console.log('  verdict:', payload.verdict, 'high/medium/low:', payload.summary.high, payload.summary.medium, payload.summary.low,
+      'files:', payload.filesScanned + '/' + payload.filesTotal, 'hits:', payload.hits.length)
+    check('scan verdict is PASS, WARN or BLOCK', ['PASS', 'WARN', 'BLOCK'].includes(payload.verdict))
+    check('scan reports scanned files', payload.filesScanned > 0)
+    check('scan result has a package version', payload.package?.version === '0.1.2')
+  }
+}
+
+const bundledResponse = await catalogRoute.fetch(new Request('http://127.0.0.1:1/api/plugin-finder/catalog.json'))
 const bundled = JSON.parse(await bundledResponse.text())
 check('bundled route answers 200 json', bundledResponse.status === 200 && bundledResponse.headers.get('content-type').startsWith('application/json'))
 check('bundled payload has 7000+ plugins', Array.isArray(bundled.plugins) && bundled.plugins.length > 7000)
@@ -26,7 +57,7 @@ check('every bundled entry has name and version', bundled.plugins.every(p => typ
 check('entries are sorted by downloads', bundled.plugins.every((p, i) => i === 0 || (bundled.plugins[i - 1].downloads ?? 0) >= (p.downloads ?? 0)))
 
 if (process.argv.includes('--refresh')) {
-  const refreshed = await routes[0].fetch(new Request('http://127.0.0.1:1/api/plugin-finder/catalog.json?refresh=1'))
+  const refreshed = await catalogRoute.fetch(new Request('http://127.0.0.1:1/api/plugin-finder/catalog.json?refresh=1'))
   const text = await refreshed.text()
   let payload
   try { payload = JSON.parse(text) } catch { payload = undefined }
@@ -87,6 +118,13 @@ check('theme category results are ranked', themed.length > 0 && themed[0].catego
 // Empty query enumerates the catalog.
 check('empty query enumerates every entry', plugin.__test.searchEntries(entries, []).length === entries.length)
 
+// Category filter and sort options.
+const themeOnly = plugin.__test.applyFilters(entries, { category: 'theme', sort: 'hot' })
+check('category filter keeps only theme entries', themeOnly.length > 0 && themeOnly.every(entry => entry.category === 'theme'))
+const sortedByName = plugin.__test.applyFilters(entries, { category: 'all', sort: 'name' })
+check('name sort is alphabetical', sortedByName.every((entry, i) => i === 0 || sortedByName[i - 1].name.localeCompare(entry.name) <= 0))
+check('filter helper is exposed for verification', typeof plugin.__test.applyFilters === 'function')
+
 // Descriptions are kept for both languages where the source has them.
 const bilingual = bundled.plugins.filter(p => p.description && p.description.zh && p.description.en).length
 check(`bilingual descriptions present (${bilingual})`, bilingual > 6000)
@@ -97,6 +135,26 @@ const tab = plugin.__test.FinderTab({ t: translate, install: () => {} })
 check('tab renders its root', tab?.props?.className === 'pf-root')
 const row = plugin.__test.FinderRow({ entry: entries[0], install: () => {}, language: 'zh', t: translate })
 check('row renders its root', row?.props?.className === 'pf-row')
+const installedRow = plugin.__test.FinderRow({
+  entry: entries[0], install: () => {}, language: 'zh', t: translate,
+  installed: { plugins: [{ name: entries[0].name, version: '0.0.1', latest: '0.0.2', hasUpdate: true }] },
+})
+const side = installedRow?.children?.find(child => child?.props?.className === 'pf-side')
+check('installed row shows an update button', JSON.stringify(side).includes('pf-install') && JSON.stringify(side).includes('pf-badge-new'))
+
+const dialog = plugin.__test.ScanDialog({
+  scan: {
+    entry: entries[0], version: '1.0.0', status: 'ready',
+    result: {
+      verdict: 'WARN', summary: { high: 0, medium: 1, low: 2 }, filesScanned: 10, filesTotal: 12,
+      network: { hosts: ['example.com'] }, hits: [{ rule: 'shell_true', severity: 'medium', file: 'a.js', line: 3, evidence: 'shell: true' }],
+      recommendations: ['review'], notes: 1,
+    },
+  },
+  t: (key, vars) => key + (vars === undefined ? '' : JSON.stringify(vars)),
+  onCancel: () => {}, onConfirm: () => {},
+})
+check('scan dialog renders a modal', dialog?.props?.className === 'pf-overlay' && JSON.stringify(dialog).includes('pf-verdict-warn'))
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`)
 process.exit(failures === 0 ? 0 : 1)

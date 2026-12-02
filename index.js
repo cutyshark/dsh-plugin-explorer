@@ -1,5 +1,6 @@
 /**
- * Host half of the plugin finder: serves the community plugin directory to the Web page.
+ * Host half of the plugin explorer: serves the community plugin directory to
+ * the Web page, plus the pre-install scanner and the installed-plugin inventory.
  *
  * The directory is bundled with the package and needs no network. `?refresh=1` re-reads the
  * upstream CC0 catalog (`dsh-plugin-catalog` on jsDelivr) and replaces the served copy for the
@@ -7,15 +8,23 @@
  */
 import { readFileSync } from 'node:fs'
 import { normalizeCatalog } from './lib/catalog.js'
+import { scanPackage } from './lib/gate-scan.js'
+import { installedWithLatest } from './lib/installed.js'
 
-/** Exact Fetch route below `/api` the browser reads. */
-const ROUTE = '/api/plugin-finder/catalog.json'
+/** Exact Fetch routes below `/api` the browser reads. */
+const CATALOG_ROUTE = '/api/plugin-finder/catalog.json'
+const SCAN_ROUTE = '/api/plugin-finder/scan.json'
+const INSTALLED_ROUTE = '/api/plugin-finder/installed.json'
 
 /** Upstream catalog document; jsDelivr resolves the tag to the newest published version. */
 const SOURCE_URL = 'https://cdn.jsdelivr.net/npm/dsh-plugin-catalog@latest/plugins.json'
 
 /** Deadline for one upstream read, including the body. */
 const REFRESH_TIMEOUT_MS = 90_000
+
+/** npm names we are willing to look up (scoped and unscoped). */
+const PACKAGE_NAME = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]{0,213}$/i
+const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/
 
 function respond(body, status = 200) {
   return new Response(body, {
@@ -28,13 +37,17 @@ function respond(body, status = 200) {
   })
 }
 
+function fail(message, status) {
+  return respond(JSON.stringify({ error: message }), status)
+}
+
 /** The catalog bundled with this package. */
 function readBundled() {
   return readFileSync(new URL('./data/plugins.json', import.meta.url), 'utf8')
 }
 
 /**
- * Contribute the catalog route.
+ * Contribute the catalog, scan, and installed-plugin routes.
  * @param ctx - the Host plugin context.
  */
 export function apply(ctx) {
@@ -59,9 +72,9 @@ export function apply(ctx) {
     return pending
   }
 
-  ctx.inject(['connection'], (scope) => {
-    scope.effect(() => scope.connection.fetch.register({
-      path: ROUTE,
+  const routes = [
+    {
+      path: CATALOG_ROUTE,
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -70,11 +83,53 @@ export function apply(ctx) {
             await refresh()
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
-            return respond(JSON.stringify({ error: message }), 502)
+            return fail(message, 502)
           }
         }
         return respond(current())
       },
-    }), `plugin-finder: ${ROUTE}`)
+    },
+    {
+      path: SCAN_ROUTE,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const url = new URL(request.url)
+        const name = (url.searchParams.get('name') ?? '').trim()
+        const version = (url.searchParams.get('version') ?? '').trim()
+        if (!PACKAGE_NAME.test(name) || name.includes('..')) {
+          return fail('invalid package name', 400)
+        }
+        if (version !== '' && !VERSION.test(version)) {
+          return fail('invalid version', 400)
+        }
+        try {
+          const result = await scanPackage(name, version === '' ? undefined : version)
+          return respond(JSON.stringify(result))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return fail(message, 502)
+        }
+      },
+    },
+    {
+      path: INSTALLED_ROUTE,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return respond(JSON.stringify(await installedWithLatest()))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return fail(message, 502)
+        }
+      },
+    },
+  ]
+
+  ctx.inject(['connection'], (scope) => {
+    for (const route of routes) {
+      scope.effect(() => scope.connection.fetch.register(route), `plugin-finder: ${route.path}`)
+    }
   })
 }

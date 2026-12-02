@@ -9,8 +9,10 @@ window.__ModuleLoader__.load({
     const NS = 'pluginFinder'
     /** Results shown per page. */
     const PAGE_SIZE = 30
-    /** Exact Fetch route the Host half serves. */
+    /** Exact Fetch routes the Host half serves. */
     const CATALOG_PATH = 'api/plugin-finder/catalog.json'
+    const SCAN_PATH = 'api/plugin-finder/scan.json'
+    const INSTALLED_PATH = 'api/plugin-finder/installed.json'
 
     const zh = {
       title: '搜索',
@@ -26,9 +28,41 @@ window.__ModuleLoader__.load({
       empty: '没有匹配的插件',
       install: '安装',
       more: '加载更多',
-      note: '目录来自第三方社区索引（CC0），DSH 只校验格式、不验证内容；安装前请核对确认框中的来源。',
+      note: '目录来自第三方社区索引（CC0），DSH 只校验格式、不验证内容；安装前请核对确认框中的来源。安装前会先做静态安全检查。',
       downloads: '{count} 次下载',
       stars: '{count} 个 GitHub star',
+      all: '全部',
+      sort: '排序',
+      sortHot: '最热',
+      sortNew: '最新',
+      sortName: '名称',
+      installed: '已安装 v{version}',
+      update: '更新到 v{version}',
+      updateBadge: '有新版',
+      scanTitle: '安装前安全检查',
+      scanSubtitle: '{name}@{version}',
+      scanning: '正在下载并扫描 npm 包…',
+      scanFailed: '安全检查失败',
+      scanFailedHint: '可以跳过检查直接安装，但请先自行核对来源。',
+      skipScan: '跳过检查直接安装',
+      verdictPass: '通过',
+      verdictWarn: '警告',
+      verdictBlock: '高风险',
+      verdictLow: '低',
+      summaryLine: '高 {high} · 中 {medium} · 低 {low}',
+      filesScanned: '扫描 {count} 个文件',
+      networkHosts: '网络目标：{hosts}',
+      networkNone: '未发现网络目标',
+      hitsTitle: '命中规则（{count}）',
+      noHits: '未命中任何规则',
+      notesLine: '另有 {count} 条扫描提示',
+      confirmInstall: '确认安装',
+      installAnyway: '仍然安装',
+      riskInstall: '我已知风险，仍要安装',
+      cancel: '取消',
+      scanDisclaimer: '静态规则扫描（源自 dsh-plugin-gate，MIT）只读、不执行代码；结果是启发式判断，不是安全保证。',
+      scanCached: '缓存结果',
+      installedFailed: '读取已安装插件失败，仍可安装',
     }
 
     const en = {
@@ -45,9 +79,41 @@ window.__ModuleLoader__.load({
       empty: 'No matching plugins',
       install: 'Install',
       more: 'Show more',
-      note: 'The catalog is a third-party community index (CC0). DSH checks its format, not its content; verify the source in the confirmation dialog before installing.',
+      note: 'The catalog is a third-party community index (CC0). DSH checks its format, not its content; verify the source before installing. A static safety scan runs first.',
       downloads: '{count} downloads',
       stars: '{count} GitHub stars',
+      all: 'All',
+      sort: 'Sort',
+      sortHot: 'Popular',
+      sortNew: 'Newest',
+      sortName: 'Name',
+      installed: 'Installed v{version}',
+      update: 'Update to v{version}',
+      updateBadge: 'Update',
+      scanTitle: 'Pre-install safety scan',
+      scanSubtitle: '{name}@{version}',
+      scanning: 'Downloading and scanning the npm package…',
+      scanFailed: 'Safety scan failed',
+      scanFailedHint: 'You can install without the scan, but verify the source yourself first.',
+      skipScan: 'Install without scan',
+      verdictPass: 'Pass',
+      verdictWarn: 'Warning',
+      verdictBlock: 'High risk',
+      verdictLow: 'Low',
+      summaryLine: 'high {high} · medium {medium} · low {low}',
+      filesScanned: 'Scanned {count} files',
+      networkHosts: 'Network targets: {hosts}',
+      networkNone: 'No network targets found',
+      hitsTitle: 'Rule hits ({count})',
+      noHits: 'No rules matched',
+      notesLine: '{count} additional scan notes',
+      confirmInstall: 'Install',
+      installAnyway: 'Install anyway',
+      riskInstall: 'I understand the risk, install',
+      cancel: 'Cancel',
+      scanDisclaimer: 'Static rule scan (from dsh-plugin-gate, MIT) only reads; it does not execute code. Heuristic results, not a guarantee.',
+      scanCached: 'cached result',
+      installedFailed: 'Could not read installed plugins; installing still works',
     }
 
     const CATEGORIES = {
@@ -77,7 +143,7 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
-      .pf-root { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+      .pf-root { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       .pf-toolbar { display: flex; align-items: center; gap: 8px; }
       .pf-search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
       .pf-search-icon { position: absolute; left: 11px; color: var(--dsw-alias-label-secondary); pointer-events: none; }
@@ -102,6 +168,20 @@ window.__ModuleLoader__.load({
       }
       .pf-refresh:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
       .pf-refresh:disabled { opacity: 0.6; cursor: default; }
+      .pf-filters { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .pf-chips { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; padding-bottom: 2px; scrollbar-width: thin; }
+      .pf-chip {
+        flex: none; border: 1px solid var(--dsw-alias-border-l1); background: transparent;
+        color: var(--dsw-alias-label-secondary); border-radius: 999px; padding: 4px 10px;
+        font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+      }
+      .pf-chip:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
+      .pf-chip[data-active="true"] { background: var(--dsw-alias-brand-primary); border-color: transparent; color: #ffffff; }
+      .pf-sort {
+        flex: none; height: 30px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary);
+        font: inherit; font-size: 12px; padding: 0 6px; cursor: pointer;
+      }
       .pf-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
       .pf-warn { color: var(--dsw-alias-state-warn-primary); }
       .pf-state {
@@ -130,13 +210,18 @@ window.__ModuleLoader__.load({
         margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
       }
-      .pf-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-left: 4px; }
+      .pf-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-left: 4px; }
       .pf-stat { font-size: 11px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
       .pf-install {
         border: 0; border-radius: 8px; padding: 6px 14px; background: var(--dsw-alias-brand-primary);
         color: #ffffff; font: inherit; font-size: 12px; cursor: pointer;
       }
       .pf-install:hover { filter: brightness(1.08); }
+      .pf-badge {
+        font-size: 11px; color: var(--dsw-alias-label-secondary);
+        border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; padding: 2px 7px; white-space: nowrap;
+      }
+      .pf-badge-new { color: var(--dsw-alias-state-warn-primary); border-color: currentColor; }
       .pf-more {
         align-self: center; margin-top: 2px; padding: 7px 16px; border-radius: 9px;
         border: 1px solid var(--dsw-alias-border-l1); background: transparent;
@@ -144,6 +229,55 @@ window.__ModuleLoader__.load({
       }
       .pf-more:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
       .pf-note { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
+      .pf-overlay {
+        position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+        padding: 16px; background: rgba(0, 0, 0, 0.45);
+      }
+      .pf-dialog {
+        width: min(720px, 100%); max-height: min(80vh, 760px); overflow: auto;
+        background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1);
+        border-radius: 14px; padding: 20px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.32);
+        display: flex; flex-direction: column; gap: 12px;
+      }
+      .pf-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      .pf-dialog-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+      .pf-dialog-sub { margin-top: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .pf-close {
+        flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
+        color: var(--dsw-alias-label-secondary); font-size: 18px; line-height: 1; cursor: pointer;
+      }
+      .pf-close:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+      .pf-verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .pf-verdict-badge { font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; border: 1px solid currentColor; }
+      .pf-verdict-pass { color: light-dark(#1a7f37, #3fb950); }
+      .pf-verdict-warn { color: var(--dsw-alias-state-warn-primary); }
+      .pf-verdict-block { color: light-dark(#cf222e, #f85149); }
+      .pf-scan-meta { font-size: 12px; color: var(--dsw-alias-label-secondary); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+      .pf-hits { display: flex; flex-direction: column; gap: 6px; }
+      .pf-hits-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); margin-top: 4px; }
+      .pf-hit {
+        font-size: 11px; line-height: 16px; padding: 8px 10px; border-radius: 8px;
+        background: var(--dsw-alias-bg-layer-2); border-left: 3px solid var(--dsw-alias-border-l1);
+      }
+      .pf-hit[data-sev="high"] { border-left-color: light-dark(#cf222e, #f85149); }
+      .pf-hit[data-sev="medium"] { border-left-color: var(--dsw-alias-state-warn-primary); }
+      .pf-hit[data-sev="low"] { border-left-color: var(--dsw-alias-border-l2); }
+      .pf-hit-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+      .pf-hit-rule { font-weight: 600; color: var(--dsw-alias-label-primary); }
+      .pf-hit-file { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; color: var(--dsw-alias-label-secondary); word-break: break-all; }
+      .pf-hit-evidence { margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; color: var(--dsw-alias-label-secondary); word-break: break-all; }
+      .pf-hit-hint { margin-top: 4px; color: var(--dsw-alias-label-secondary); }
+      .pf-recs { margin: 0; padding-left: 18px; font-size: 11px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
+      .pf-disclaimer { font-size: 10px; line-height: 15px; color: var(--dsw-alias-label-secondary); }
+      .pf-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+      .pf-button {
+        border: 1px solid var(--dsw-alias-border-l1); background: transparent; color: var(--dsw-alias-label-primary);
+        border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 12px; cursor: pointer;
+      }
+      .pf-button:hover { border-color: var(--dsw-alias-border-l2); }
+      .pf-button-primary { border: 0; background: var(--dsw-alias-brand-primary); color: #ffffff; }
+      .pf-button-primary:hover { filter: brightness(1.08); }
+      .pf-button-danger { border: 0; background: light-dark(#cf222e, #f85149); color: #ffffff; }
       .pf-root :focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
       @media (max-width: 640px) {
         .pf-side { flex-direction: row; align-items: center; }
@@ -151,25 +285,51 @@ window.__ModuleLoader__.load({
       }
     `
 
-    function catalogUrl(refresh) {
-      return new URL(CATALOG_PATH + (refresh ? '?refresh=1' : ''), document.baseURI)
+    function urlFor(path, params) {
+      const url = new URL(path, document.baseURI)
+      if (params !== undefined) {
+        for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
+      }
+      return url
     }
 
-    async function readCatalog(refresh) {
-      const response = await fetch(catalogUrl(refresh), { credentials: 'same-origin', cache: 'no-store' })
+    async function readJson(url) {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' })
       if (!response.ok) {
         let detail = ''
         try {
           const body = await response.json()
-          if (body && typeof body.error === 'string') detail = body.error
+          if (body !== null && typeof body === 'object' && typeof body.error === 'string') detail = body.error
         } catch {
           detail = ''
         }
         throw new Error(detail === '' ? `HTTP ${response.status}` : detail)
       }
-      const data = await response.json()
+      return response.json()
+    }
+
+    async function readCatalog(refresh) {
+      const data = await readJson(urlFor(CATALOG_PATH, refresh ? { refresh: '1' } : undefined))
       if (data === null || typeof data !== 'object' || !Array.isArray(data.plugins)) {
         throw new Error('invalid catalog document')
+      }
+      return data
+    }
+
+    async function readInstalled() {
+      const data = await readJson(urlFor(INSTALLED_PATH))
+      if (data === null || typeof data !== 'object' || !Array.isArray(data.plugins)) {
+        throw new Error('invalid installed document')
+      }
+      return data
+    }
+
+    async function readScan(name, version) {
+      const params = { name }
+      if (typeof version === 'string' && version !== '') params.version = version
+      const data = await readJson(urlFor(SCAN_PATH, params))
+      if (data === null || typeof data !== 'object' || typeof data.verdict !== 'string') {
+        throw new Error('invalid scan document')
       }
       return data
     }
@@ -216,6 +376,7 @@ window.__ModuleLoader__.load({
           haystack: [nameLower, ownerLower, categoryLower, description?.zh, description?.en].filter(Boolean).join('\n').toLowerCase(),
           downloads: Number.isFinite(item.downloads) ? item.downloads : 0,
           stars: Number.isFinite(item.stars) ? item.stars : 0,
+          added: typeof item.added === 'string' ? item.added : '',
         })
       }
       return entries
@@ -268,6 +429,29 @@ window.__ModuleLoader__.load({
       return matched.map(match => match.entry)
     }
 
+    /**
+     * Apply a category filter and a sort order to the prepared catalog.
+     * @param {Array<object>} entries - prepared entries.
+     * @param {{category?: string, sort?: string}} [options] - filter and order.
+     * @returns {Array<object>} filtered entries.
+     */
+    function applyFilters(entries, options = {}) {
+      const { category, sort } = options
+      let out = entries
+      if (category !== undefined && category !== '' && category !== 'all') {
+        out = out.filter(entry => entry.category === category)
+      }
+      if (sort === 'name') return [...out].sort((left, right) => left.name.localeCompare(right.name))
+      if (sort === 'newest') {
+        return [...out].sort((left, right) => (
+          String(right.added).localeCompare(String(left.added))
+          || right.downloads - left.downloads
+          || left.name.localeCompare(right.name)
+        ))
+      }
+      return [...out].sort((left, right) => right.downloads - left.downloads || left.name.localeCompare(right.name))
+    }
+
     const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 
     function SearchIcon() {
@@ -277,8 +461,21 @@ window.__ModuleLoader__.load({
       }, h('circle', { cx: 7, cy: 7, r: 4.5 }), h('path', { d: 'M10.5 10.5 14 14', strokeLinecap: 'round' }))
     }
 
+    function severityLabel(severity, t) {
+      if (severity === 'high') return t('verdictBlock')
+      if (severity === 'medium') return t('verdictWarn')
+      if (severity === 'low') return t('verdictLow')
+      return severity
+    }
+
+    /** Find one entry in the installed-plugin document. */
+    function installedOf(installed, name) {
+      const list = installed !== null && typeof installed === 'object' && Array.isArray(installed.plugins) ? installed.plugins : []
+      return list.find(plugin => plugin !== null && typeof plugin === 'object' && plugin.name === name)
+    }
+
     function FinderRow(props) {
-      const { entry, install, language, t } = props
+      const { entry, install, onScan, installed, language, t } = props
       const [broken, setBroken] = useState(false)
       const description = entry.description?.[language] ?? entry.description?.en ?? entry.description?.zh
       const meta = [entry.owner, categoryLabel(entry.category, language)].filter(Boolean).join(' · ')
@@ -287,6 +484,14 @@ window.__ModuleLoader__.load({
         : entry.stars > 0
           ? { text: `${compact.format(entry.stars)} ★`, title: t('stars', { count: entry.stars.toLocaleString() }) }
           : undefined
+      const record = installedOf(installed, entry.name)
+      const current = record !== undefined && typeof record.version === 'string' ? record.version : undefined
+      const latest = record !== undefined && typeof record.latest === 'string' ? record.latest : undefined
+      const hasUpdate = record !== undefined && record.hasUpdate === true && latest !== undefined
+      const startScan = (version) => {
+        if (typeof onScan === 'function') onScan({ entry, version, mode: hasUpdate ? 'update' : 'install' })
+        else if (typeof install === 'function') install({ spec: entry.name + '@' + version, title: entry.name, version })
+      }
       return h('div', { className: 'pf-row', 'data-plugin': entry.name },
         h('div', { className: 'pf-avatar' },
           entry.icon !== undefined && !broken
@@ -303,10 +508,95 @@ window.__ModuleLoader__.load({
           description === undefined || description === '' ? null : h('p', { className: 'pf-desc', title: description }, description)),
         h('div', { className: 'pf-side' },
           metric === undefined ? null : h('span', { className: 'pf-stat', title: metric.title }, metric.text),
-          h('button', {
-            type: 'button', className: 'pf-install',
-            onClick: () => { install({ spec: entry.name + '@' + entry.version, title: entry.name, version: entry.version }) },
-          }, t('install'))))
+          current === undefined
+            ? null
+            : h('span', {
+                className: 'pf-badge' + (hasUpdate ? ' pf-badge-new' : ''),
+                title: hasUpdate ? t('installed', { version: current }) + ' → ' + latest : undefined,
+              }, hasUpdate ? t('installed', { version: current }) + ' → v' + latest : t('installed', { version: current })),
+          current === undefined
+            ? h('button', {
+                type: 'button', className: 'pf-install',
+                onClick: () => { startScan(entry.version) },
+              }, t('install'))
+            : hasUpdate
+              ? h('button', {
+                  type: 'button', className: 'pf-install',
+                  onClick: () => { startScan(latest) },
+                }, t('update', { version: latest }))
+              : null))
+    }
+
+    function ScanDialog(props) {
+      const { scan, t, onCancel, onConfirm } = props
+      if (scan === null || scan === undefined) return null
+      const { entry, version, status, result, error } = scan
+      const verdict = result?.verdict
+      const verdictClass = verdict === 'PASS' ? 'pf-verdict-pass' : verdict === 'WARN' ? 'pf-verdict-warn' : 'pf-verdict-block'
+      const verdictText = verdict === 'PASS' ? t('verdictPass') : verdict === 'WARN' ? t('verdictWarn') : t('verdictBlock')
+      const confirmLabel = verdict === 'PASS' ? t('confirmInstall') : verdict === 'WARN' ? t('installAnyway') : t('riskInstall')
+      const summary = result?.summary ?? { high: 0, medium: 0, low: 0 }
+      const hosts = Array.isArray(result?.network?.hosts) ? result.network.hosts : []
+      const hits = Array.isArray(result?.hits) ? result.hits : []
+      const recommendations = Array.isArray(result?.recommendations) ? result.recommendations : []
+      return h('div', {
+        className: 'pf-overlay',
+        onMouseDown: event => { if (event.target === event.currentTarget) onCancel() },
+      },
+        h('div', {
+          className: 'pf-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('scanTitle'),
+        },
+          h('div', { className: 'pf-dialog-head' },
+            h('div', null,
+              h('h3', { className: 'pf-dialog-title' }, t('scanTitle')),
+              h('div', { className: 'pf-dialog-sub' }, entry.name + (version ? '@' + version : ''))),
+            h('button', { type: 'button', className: 'pf-close', 'aria-label': t('cancel'), onClick: onCancel }, '×')),
+          status === 'scanning'
+            ? h('div', { className: 'pf-state', role: 'status' }, t('scanning'))
+            : status === 'failed'
+              ? h('div', null,
+                  h('div', { className: 'pf-verdict pf-verdict-block', style: { marginBottom: 6 } }, t('scanFailed')),
+                  h('div', { className: 'pf-note', style: { marginBottom: 10 } }, t('scanFailedHint')),
+                  h('div', { className: 'pf-note' }, error ?? ''))
+              : h('div', null,
+                  h('div', { className: 'pf-verdict' },
+                    h('span', { className: 'pf-verdict-badge ' + verdictClass }, verdictText),
+                    h('span', { className: 'pf-scan-meta' },
+                      h('span', null, t('summaryLine', summary)),
+                      h('span', null, t('filesScanned', { count: result.filesScanned ?? 0 })),
+                      result.cached === true ? h('span', null, t('scanCached')) : null)),
+                  h('div', { className: 'pf-scan-meta', style: { marginTop: 8 } },
+                    h('span', null, hosts.length === 0 ? t('networkNone') : t('networkHosts', { hosts: hosts.join(', ') }))),
+                  hits.length === 0
+                    ? h('div', { className: 'pf-notes', style: { marginTop: 8 } }, t('noHits'))
+                    : h('div', null,
+                        h('div', { className: 'pf-hits-title' }, t('hitsTitle', { count: hits.length })),
+                        h('div', { className: 'pf-hits' },
+                          hits.slice(0, 40).map((hit, index) => h('div', {
+                            key: index, className: 'pf-hit', 'data-sev': hit.severity,
+                          },
+                            h('div', { className: 'pf-hit-head' },
+                              h('span', { className: 'pf-hit-rule' }, severityLabel(hit.severity, t) + ' · ' + hit.rule),
+                              h('span', { className: 'pf-hit-file' }, hit.file + ':' + hit.line)),
+                            h('div', { className: 'pf-hit-evidence' }, hit.evidence ?? ''),
+                            hit.hint === undefined ? null : h('div', { className: 'pf-hit-hint' }, hit.hint))))),
+                  (result.notes ?? 0) > 0 ? h('div', { className: 'pf-note', style: { marginTop: 6 } }, t('notesLine', { count: result.notes })) : null,
+                  recommendations.length === 0 ? null : h('ul', { className: 'pf-recs', style: { marginTop: 8 } },
+                    recommendations.slice(0, 4).map((text, index) => h('li', { key: index }, text))),
+                  h('div', { className: 'pf-disclaimer', style: { marginTop: 10 } }, t('scanDisclaimer'))),
+          h('div', { className: 'pf-dialog-actions' },
+            h('button', { type: 'button', className: 'pf-button', onClick: onCancel }, t('cancel')),
+            status === 'scanning'
+              ? null
+              : status === 'failed'
+                ? h('button', {
+                    type: 'button', className: 'pf-button pf-button-danger',
+                    onClick: () => onConfirm({ skipScan: true }),
+                  }, t('skipScan'))
+                : h('button', {
+                    type: 'button', className: 'pf-button ' + (verdict === 'BLOCK' ? 'pf-button-danger' : 'pf-button-primary'),
+                    onClick: () => onConfirm({ skipScan: false }),
+                  }, confirmLabel))))
     }
 
     function FinderTab(props) {
@@ -319,6 +609,11 @@ window.__ModuleLoader__.load({
       const [text, setText] = useState('')
       const [query, setQuery] = useState('')
       const [limit, setLimit] = useState(PAGE_SIZE)
+      const [category, setCategory] = useState('all')
+      const [sort, setSort] = useState('hot')
+      const [installed, setInstalled] = useState(null)
+      const [installedError, setInstalledError] = useState(false)
+      const [scan, setScan] = useState(null)
 
       async function load(refresh) {
         if (refresh) {
@@ -339,7 +634,43 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function loadInstalled() {
+        try {
+          const data = await readInstalled()
+          setInstalled(data)
+          setInstalledError(false)
+        } catch {
+          setInstalledError(true)
+        }
+      }
+
+      function scanEntry({ entry, version }) {
+        setScan({ entry, version, status: 'scanning', result: null, error: null })
+        void readScan(entry.name, version)
+          .then(result => {
+            setScan(current => current === null || current.entry.name !== entry.name
+              ? current
+              : { entry, version, status: 'ready', result, error: null })
+          })
+          .catch(error => {
+            setScan(current => current === null || current.entry.name !== entry.name
+              ? current
+              : { ...current, status: 'failed', error: error instanceof Error ? error.message : String(error) })
+          })
+      }
+
+      function confirmScan() {
+        if (scan === null) return
+        const { entry, version } = scan
+        setScan(null)
+        if (typeof install === 'function') {
+          install({ spec: entry.name + '@' + version, title: entry.name, version })
+          setTimeout(() => { void loadInstalled() }, 3000)
+        }
+      }
+
       useEffect(() => { void load(false) }, [])
+      useEffect(() => { void loadInstalled() }, [])
       useEffect(() => {
         const timer = setTimeout(() => { setQuery(text) }, 150)
         return () => { clearTimeout(timer) }
@@ -347,8 +678,29 @@ window.__ModuleLoader__.load({
 
       const entries = useMemo(() => prepare(catalog?.plugins ?? []), [catalog])
       const tokens = useMemo(() => tokenize(query), [query])
-      const results = useMemo(() => searchEntries(entries, tokens), [entries, tokens])
-      useEffect(() => { setLimit(PAGE_SIZE) }, [query, entries])
+      const categories = useMemo(() => {
+        const counts = new Map()
+        for (const entry of entries) {
+          if (entry.category === undefined) continue
+          counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1)
+        }
+        const ranked = [...counts.entries()].sort((left, right) => right[1] - left[1])
+          .slice(0, 14)
+          .map(([id, count]) => ({ id, count }))
+        if (category !== 'all' && !ranked.some(item => item.id === category)) {
+          ranked.push({ id: category, count: counts.get(category) ?? 0 })
+        }
+        return ranked
+      }, [entries, category])
+      const sortKey = sort === 'hot' ? 'downloads' : sort === 'new' ? 'newest' : 'name'
+      const results = useMemo(() => {
+        const base = tokens.length === 0
+          ? applyFilters(entries, { category, sort: sortKey })
+          : searchEntries(entries, tokens)
+        if (category === 'all' || tokens.length === 0) return base
+        return base.filter(entry => entry.category === category)
+      }, [entries, tokens, category, sortKey])
+      useEffect(() => { setLimit(PAGE_SIZE) }, [query, entries, category, sort])
 
       const shown = results.slice(0, limit)
       const language = currentLanguage()
@@ -371,8 +723,27 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'pf-refresh', disabled: refreshing || status === 'loading',
             onClick: () => { void load(true) },
           }, refreshing ? t('refreshing') : t('refresh'))),
+        h('div', { className: 'pf-filters' },
+          h('div', { className: 'pf-chips', role: 'tablist', 'aria-label': t('sort') },
+            h('button', {
+              type: 'button', className: 'pf-chip', 'data-active': category === 'all' ? 'true' : 'false',
+              onClick: () => { setCategory('all') },
+            }, t('all')),
+            categories.map(item => h('button', {
+              key: item.id, type: 'button', className: 'pf-chip',
+              'data-active': category === item.id ? 'true' : 'false',
+              onClick: () => { setCategory(category === item.id ? 'all' : item.id) },
+            }, categoryLabel(item.id, language) + ' ' + item.count))),
+          h('select', {
+            className: 'pf-sort', value: sort, 'aria-label': t('sort'),
+            onChange: event => { setSort(event.target.value) },
+          },
+            h('option', { value: 'hot' }, t('sortHot')),
+            h('option', { value: 'new' }, t('sortNew')),
+            h('option', { value: 'name' }, t('sortName')))),
         h('div', { className: 'pf-summary' },
           h('span', null, status === 'ready' ? t('count', { count: results.length }) : ''),
+          installedError ? h('span', { className: 'pf-warn' }, t('installedFailed')) : null,
           refreshError ? h('span', { className: 'pf-warn' }, t('refreshFailed')) : null),
         status === 'loading'
           ? h('div', { className: 'pf-state', role: 'status' }, t('loading'))
@@ -384,18 +755,23 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'pf-state' }, t('empty'))
               : h('div', { className: 'pf-list' },
                   shown.map(entry => h(FinderRow, {
-                    key: entry.name, entry, install, language, t,
+                    key: entry.name, entry, install, onScan: scanEntry, installed, language, t,
                   }))),
         results.length > shown.length
           ? h('button', { type: 'button', className: 'pf-more', onClick: () => { setLimit(limit + PAGE_SIZE) } },
               `${t('more')} (${results.length - shown.length})`)
           : null,
-        h('div', { className: 'pf-note' }, t('note')))
+        h('div', { className: 'pf-note' }, t('note')),
+        h(ScanDialog, {
+          scan, t,
+          onCancel: () => { setScan(null) },
+          onConfirm: confirmScan,
+        }))
     }
 
     return {
       /** Internal exports used by the package's Node-side checks. */
-      __test: { prepare, tokenize, searchEntries, FinderTab, FinderRow },
+      __test: { prepare, tokenize, searchEntries, applyFilters, FinderTab, FinderRow, ScanDialog },
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'plugin-finder: dictionaries')

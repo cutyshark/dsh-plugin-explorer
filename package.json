@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-explorer",
-  "version": "0.1.2",
-  "description": "Search the community plugin catalog from the Plugins page and install a matching bundle in one click.",
+  "version": "0.2.0",
+  "description": "Search the community plugin catalog, run a pre-install safety scan, filter by category and update installed bundles from the Plugins page.",
   "license": "MIT",
   "repository": {
     "type": "git",

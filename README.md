@@ -1,28 +1,53 @@
 # dsh-plugin-explorer
 
-Search the community plugin catalog from the DSH Plugins page and install a matching bundle in
-one click.
+Search the community plugin catalog from the DSH Plugins page, run a pre-install safety scan, and
+install a matching bundle in one click. Installed bundles are detected and get an update button
+when a newer version exists.
 
 The plugin adds a **Search** tab next to **Installed**. Typing a name, an author, a category, or a
-keyword filters a bundled directory of installable community bundles; **Install** opens the normal
-DSH install confirmation for that exact `name@version`, so compatibility checks and the source
-review stay in the standard flow.
+keyword filters a bundled directory of installable community bundles; category chips and a sort
+selector narrow the list further. **Install** shows the static safety scan first, then opens the
+normal DSH install confirmation for that exact `name@version`, so compatibility checks and the
+source review stay in the standard flow.
 
 ## Use it
 
 1. Open **Plugins** in the sidebar.
 2. Select the **Search** tab.
-3. Type a keyword such as `pet`, `memory`, or `theme`, then select **Install** on a result.
+3. Type a keyword such as `pet`, `memory`, or `theme`, optionally pick a category or sort order,
+   then select **Install**.
+4. Review the scan verdict and the rule hits, then confirm. `PASS` installs directly, `WARN` and
+   `BLOCK` require an explicit extra click.
 
 The catalog ships with the package, so searching works offline. **Refresh catalog** re-reads the
 upstream community index (`dsh-plugin-catalog` on jsDelivr) for the rest of the session.
+
+## Pre-install safety scan
+
+Every install is scanned before the confirmation dialog opens. The scanner is a port of
+[dsh-plugin-gate](https://www.npmjs.com/package/dsh-plugin-gate) 1.3.2 (MIT), vendored under
+`lib/gate/`:
+
+- Reads the published npm tarball in memory (npmmirror first, npmjs.com as fallback), decompresses
+  it with `lib/gate/targz.js`, and runs 60 static signature rules from `lib/gate/rules.js`.
+- Reports `PASS`, `WARN`, or `BLOCK` plus per-rule hits (file, line, evidence), network hosts,
+  lifecycle scripts, and recommendations.
+- Never executes scanned code and never writes to disk. The result is a heuristic, not a guarantee.
+- Results are cached in memory for ten minutes; **Refresh catalog** does not clear that cache.
+
+## Installed bundles and updates
+
+The Search tab asks the Host for the profile's installed bundles (`GET
+/api/plugin-finder/installed.json`) and compares each one with the registry's `latest` tag. A
+bundle that is already installed shows `Installed vX.Y.Z`; when a newer version exists the row also
+shows `Update to vA.B.C`, which opens the same scan dialog and then the standard install flow.
 
 ## Data
 
 - Bundled directory: 7,400+ community entries that publish an exact npm version, generated from
   [dsh-plugin-catalog](https://www.npmjs.com/package/dsh-plugin-catalog) (CC0 1.0).
 - Each entry carries its package name, version, owner, category, localized description, download
-  and star counts, and an icon URL when the index provides one.
+  and star counts, add date, and an icon URL when the index provides one.
 - Regenerate `data/plugins.json` after the upstream index changes:
 
   ```sh
@@ -37,7 +62,9 @@ upstream community index (`dsh-plugin-catalog` on jsDelivr) for the rest of the 
 - Only npm installs are listed: the Plugins page install dialog takes an exact `name@version`, and
   the upstream catalog's Git-only entries have no pinned commit to install from here.
 - The catalog is third-party content. DSH validates the list format, not the listed projects, and
-  the install confirmation shows the source before anything is installed.
+  the scan plus the install confirmation show the source before anything is installed.
+- The scan reads npm tarballs; Git and local-directory installs through the normal dialog are not
+  scanned by this plugin.
 - A bundled version can lag behind npm; the install check reports a missing or newer version.
 - **Refresh catalog** keeps the new copy in this Host session only; restarting DSH returns to the
   bundled snapshot until the package is updated and republished.
@@ -47,19 +74,24 @@ upstream community index (`dsh-plugin-catalog` on jsDelivr) for the rest of the 
 
 - `client.js` is a prebuilt Web module in the deployment's module-loader format; it uses only the
   browser's `react` module.
-- `index.js` serves `data/plugins.json` on `GET /api/plugin-finder/catalog.json`, and refreshes it
-  on `?refresh=1`.
+- `index.js` serves `data/plugins.json` on `GET /api/plugin-finder/catalog.json` (refresh with
+  `?refresh=1`), scans `GET /api/plugin-finder/scan.json?name=&version=`, and lists the profile's
+  bundles on `GET /api/plugin-finder/installed.json`.
 - `lib/catalog.js` normalizes both the bundled snapshot and a refreshed upstream document.
-- `node scripts/verify.mjs` checks the route, the bundled directory, and the search pipeline; add
-  `--refresh` to exercise the live upstream read.
+- `lib/npm.js` resolves packuments through npmmirror then npmjs.com.
+- `lib/gate-scan.js` ports the upstream `scanNpmPackage` flow and trims results for the Web page.
+- `lib/installed.js` reads the running profile's `package.json` and `node_modules`.
+- `node scripts/verify.mjs` checks the routes, bundled directory, search/filter pipeline, and
+  renders; add `--refresh` to exercise the live upstream catalog, `--scan` to scan this package's
+  published tarball.
 
 ## Releases
 
 Publishing runs from GitHub Actions. Prefer npm trusted publishing (OIDC), which stores no npm
 token in the repository or in CI:
 
-1. Bump `version` in `package.json` (for example `0.1.2`) and commit it.
-2. Push a matching tag: `git tag v0.1.2 && git push origin v0.1.2`.
+1. Bump `version` in `package.json` (for example `0.2.0`) and commit it.
+2. Push a matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
 3. `.github/workflows/publish.yml` checks the tag against `package.json`, requests an OIDC token,
    and runs `npm publish --provenance --access public`.
 
@@ -74,4 +106,5 @@ Remove that block once the trusted publisher is configured.
 
 ## License
 
-Code: MIT. Bundled catalog data: CC0 1.0 (from `dsh-plugin-catalog`).
+Code: MIT. The vendored scanner under `lib/gate/` is MIT-licensed code from `dsh-plugin-gate`
+1.3.2; see `lib/gate/LICENSE`. Bundled catalog data: CC0 1.0 (from `dsh-plugin-catalog`).
