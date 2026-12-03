@@ -24,16 +24,29 @@ upstream community index (`dsh-plugin-catalog` on jsDelivr) for the rest of the 
 
 ## Pre-install safety scan
 
-Every install is scanned before the confirmation dialog opens. The scanner is a port of
-[dsh-plugin-gate](https://www.npmjs.com/package/dsh-plugin-gate) 1.3.2 (MIT), vendored under
-`lib/gate/`:
+Every install is scanned before the confirmation dialog opens. The scanner ports
+[dsh-plugin-gate](https://www.npmjs.com/package/dsh-plugin-gate) 1.3.2 (MIT) under `lib/gate/`,
+then applies an evidence policy of its own in `lib/gate/policy.js`:
 
 - Reads the published npm tarball in memory (npmmirror first, npmjs.com as fallback), decompresses
   it with `lib/gate/targz.js`, and runs 60 static signature rules from `lib/gate/rules.js`.
-- Reports `PASS`, `WARN`, or `BLOCK` plus per-rule hits (file, line, evidence), network hosts,
-  lifecycle scripts, and recommendations.
-- Never executes scanned code and never writes to disk. The result is a heuristic, not a guarantee.
-- Results are cached in memory for ten minutes; **Refresh catalog** does not clear that cache.
+- Splits hits into evidence tiers: `hard` (reverse shell, encoded download-and-run, persistence),
+  `review` (secret access combined with network, writes outside the workspace, downloads), and
+  `common` capabilities (HTTP clients, child processes, environment reads, TLS/network references).
+- Explains capabilities in plain language ("uses the network", "runs child processes") and how often
+  that rule appears across the 300 most downloaded catalog plugins (`data/calibration.json`).
+- Verdicts:
+  - `PASS` — no malicious evidence was found. Capabilities are still listed, and this is a heuristic,
+    not a safety guarantee.
+  - `WARN` — a rare review signal, or a combination worth checking (for example secret access plus
+    outbound network). The dialog shows the evidence; confirm only after reading it.
+  - `BLOCK` — a combination that only makes sense for malware, such as a lifecycle script that
+    downloads remote content and executes it, or decoded code run together with network access.
+- Never executes scanned code and never writes to disk. Results are cached in memory for ten
+  minutes; **Refresh catalog** does not clear that cache.
+
+The bundled rules, tiers, and calibration data are heuristics tuned against the community catalog.
+They can miss novel malware and can still warn on legitimate build tooling.
 
 ## Installed bundles and updates
 
@@ -79,7 +92,12 @@ shows `Update to vA.B.C`, which opens the same scan dialog and then the standard
   bundles on `GET /api/plugin-finder/installed.json`.
 - `lib/catalog.js` normalizes both the bundled snapshot and a refreshed upstream document.
 - `lib/npm.js` resolves packuments through npmmirror then npmjs.com.
-- `lib/gate-scan.js` ports the upstream `scanNpmPackage` flow and trims results for the Web page.
+- `lib/gate-scan.js` ports the upstream `scanNpmPackage` flow, trims results for the Web page, and
+  applies `lib/gate/policy.js`.
+- `lib/gate/policy.js` holds the evidence tiers, combination rules, and prevalence weighting;
+  `data/calibration.json` records how often each rule appears in the 300 most downloaded plugins.
+- Regenerate calibration data with `_pkg_research/build-calibration.mjs` (outside this package)
+  after a new catalog snapshot.
 - `lib/installed.js` reads the running profile's `package.json` and `node_modules`.
 - `node scripts/verify.mjs` checks the routes, bundled directory, search/filter pipeline, and
   renders; add `--refresh` to exercise the live upstream catalog, `--scan` to scan this package's

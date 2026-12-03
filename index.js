@@ -25,6 +25,20 @@ const REFRESH_TIMEOUT_MS = 90_000
 /** npm names we are willing to look up (scoped and unscoped). */
 const PACKAGE_NAME = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]{0,213}$/i
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/
+const SCAN_TIMEOUT_MS = 60_000
+const SCAN_TIMEOUT = new Error('scan timed out (package too large or an abnormal file blocked the scan)')
+SCAN_TIMEOUT.code = 'ETIMEOUT'
+
+/** Never let a pathological package keep the scanner request open forever. */
+function withTimeout(promise, ms) {
+  let timer
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(SCAN_TIMEOUT), ms)
+    }),
+  ])
+}
 
 function respond(body, status = 200) {
   return new Response(body, {
@@ -104,11 +118,11 @@ export function apply(ctx) {
           return fail('invalid version', 400)
         }
         try {
-          const result = await scanPackage(name, version === '' ? undefined : version)
+          const result = await withTimeout(scanPackage(name, version === '' ? undefined : version), SCAN_TIMEOUT_MS)
           return respond(JSON.stringify(result))
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
-          return fail(message, 502)
+          return fail(message, error === SCAN_TIMEOUT ? 504 : 502)
         }
       },
     },

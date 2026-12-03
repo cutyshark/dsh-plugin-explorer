@@ -66,6 +66,24 @@ window.__ModuleLoader__.load({
       scanDisclaimer: '静态规则扫描（源自 dsh-plugin-gate，MIT）只读、不执行代码；结果是启发式判断，不是安全保证。',
       scanCached: '缓存结果',
       installedFailed: '读取已安装插件失败，仍可安装',
+      riskClean: '未发现异常信号',
+      riskNotice: '未发现恶意特征；该插件会{capabilities}',
+      riskReview: '有 {count} 条需要复核的信号',
+      riskDanger: '发现恶意行为或组合特征',
+      capsTitle: '能力清单',
+      capJoin: '、',
+      cap_network: '联网',
+      cap_exec: '执行命令',
+      cap_env: '读环境变量',
+      cap_secrets: '读敏感文件',
+      cap_files: '写文件',
+      cap_obfuscation: '动态代码/混淆',
+      cap_scripts: '安装脚本',
+      reviewTitle: '需要复核（{count}）',
+      commonTitle: '常见能力信号（{count}）',
+      prevalence: '出现在 {pct}% 的插件中',
+      combosTitle: '组合特征',
+      rulesLine: '命中 {count} 类信号 · 扫描 {files} 个文件',
     }
 
     const en = {
@@ -120,6 +138,25 @@ window.__ModuleLoader__.load({
       scanDisclaimer: 'Static rule scan (from dsh-plugin-gate, MIT) only reads; it does not execute code. Heuristic results, not a guarantee.',
       scanCached: 'cached result',
       installedFailed: 'Could not read installed plugins; installing still works',
+      riskClean: 'No unusual signals found',
+      riskNotice: 'No malicious features found; this plugin can {capabilities}',
+      riskCapabilitiesOnly: '{count} capabilities, no malicious combination found',
+      riskReview: '{count} signals need a closer look',
+      riskDanger: 'Malicious behaviour or combination detected',
+      capsTitle: 'Capabilities',
+      capJoin: ', ',
+      cap_network: 'network',
+      cap_exec: 'run commands',
+      cap_env: 'read env vars',
+      cap_secrets: 'read credentials',
+      cap_files: 'write files',
+      cap_obfuscation: 'dynamic code',
+      cap_scripts: 'install scripts',
+      reviewTitle: 'Needs review ({count})',
+      commonTitle: 'Common capabilities ({count})',
+      prevalence: 'seen in {pct}% of plugins',
+      combosTitle: 'Combinations',
+      rulesLine: '{count} signal types · {files} files scanned',
     }
 
     const CATEGORIES = {
@@ -281,6 +318,24 @@ window.__ModuleLoader__.load({
       .pf-hit-file { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; color: var(--dsw-alias-label-secondary); word-break: break-all; }
       .pf-hit-evidence { margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; color: var(--dsw-alias-label-secondary); word-break: break-all; }
       .pf-hit-hint { margin-top: 4px; color: var(--dsw-alias-label-secondary); }
+      .pf-risk-text { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+      .pf-caps-block { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+      .pf-caps { display: flex; flex-wrap: wrap; gap: 4px; }
+      .pf-cap {
+        font-size: 11px; padding: 1px 8px; border-radius: 999px;
+        background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1);
+        color: var(--dsw-alias-label-secondary);
+      }
+      .pf-combos-block { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+      .pf-combo {
+        font-size: 11px; line-height: 16px; padding: 5px 9px; border-radius: 6px;
+        border-left: 3px solid light-dark(#cf222e, #f85149);
+        background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
+      }
+      .pf-hit-prev {
+        font-size: 10px; padding: 0 6px; border-radius: 999px;
+        background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
+      }
       .pf-recs { margin: 0; padding-left: 18px; font-size: 11px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
       .pf-disclaimer { font-size: 10px; line-height: 15px; color: var(--dsw-alias-label-secondary); }
       .pf-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -555,18 +610,40 @@ window.__ModuleLoader__.load({
       const verdictClass = verdict === 'PASS' ? 'pf-verdict-pass' : verdict === 'WARN' ? 'pf-verdict-warn' : 'pf-verdict-block'
       const verdictText = verdict === 'PASS' ? t('verdictPass') : verdict === 'WARN' ? t('verdictWarn') : t('verdictBlock')
       const confirmLabel = verdict === 'PASS' ? t('confirmInstall') : verdict === 'WARN' ? t('installAnyway') : t('riskInstall')
-      const summary = result?.summary ?? { high: 0, medium: 0, low: 0 }
       const hosts = Array.isArray(result?.network?.hosts) ? result.network.hosts : []
-      const hits = Array.isArray(result?.hits) ? result.hits : []
       const recommendations = Array.isArray(result?.recommendations) ? result.recommendations : []
       const severityRank = { high: 0, medium: 1, low: 2 }
-      const sortedHits = [...hits].sort((a, b) => (severityRank[a.severity] ?? 3) - (severityRank[b.severity] ?? 3))
-      // Low-severity rows are mostly noisy contextual matches, so they stay folded until asked for.
-      const importantHits = sortedHits.filter(hit => hit.severity !== 'low')
-      const visibleHits = showAll
-        ? sortedHits
-        : importantHits.length > 0 ? importantHits.slice(0, 6) : sortedHits.slice(0, 3)
-      const hiddenHits = sortedHits.length - visibleHits.length
+      const capabilities = Array.isArray(result?.capabilities) ? result.capabilities : []
+      const comboList = Array.isArray(result?.combos) ? result.combos : []
+      const prevalence = result !== undefined && result !== null && result.prevalence !== undefined && result.prevalence !== null ? result.prevalence : {}
+      const criticalHits = Array.isArray(result?.criticalEvidence) ? result.criticalEvidence : []
+      const reviewSource = Array.isArray(result?.reviewEvidence) ? result.reviewEvidence : []
+      const commonSource = Array.isArray(result?.commonEvidence) ? result.commonEvidence : []
+      // Older cached results only carry the flat hit list.
+      const legacy = criticalHits.length === 0 && reviewSource.length === 0 && commonSource.length === 0 && Array.isArray(result?.hits) ? result.hits : []
+      const reviewHits = [...criticalHits, ...reviewSource, ...legacy.filter(hit => hit.severity !== 'low')]
+        .sort((a, b) => (severityRank[a.severity] ?? 3) - (severityRank[b.severity] ?? 3))
+      const commonHits = commonSource.length > 0 ? commonSource : legacy.filter(hit => hit.severity === 'low')
+      const visibleCommon = showAll ? commonHits : commonHits.slice(0, 3)
+      const hiddenCommon = Math.max(0, commonHits.length - visibleCommon.length)
+      const riskLevel = result?.riskLevel ?? (verdict === 'BLOCK' ? 'danger' : verdict === 'WARN' ? 'review' : capabilities.length > 0 ? 'notice' : 'clean')
+      const capabilityText = capabilities.map(key => t('cap_' + key)).join(t('capJoin'))
+      const riskText = riskLevel === 'danger'
+        ? t('riskDanger')
+        : riskLevel === 'review'
+          ? (reviewHits.length === 0 && comboList.length === 0
+              ? t('riskCapabilitiesOnly', { count: capabilities.length })
+              : t('riskReview', { count: reviewHits.length }))
+          : riskLevel === 'notice'
+            ? t('riskNotice', { capabilities: capabilityText })
+            : t('riskClean')
+      const renderHit = (hit, index) => h('div', { key: index, className: 'pf-hit', 'data-sev': hit.severity },
+        h('div', { className: 'pf-hit-head' },
+          h('span', { className: 'pf-hit-rule' }, severityLabel(hit.severity, t) + ' · ' + hit.rule),
+          prevalence[hit.rule] !== undefined ? h('span', { className: 'pf-hit-prev' }, t('prevalence', { pct: prevalence[hit.rule] })) : null,
+          h('span', { className: 'pf-hit-file' }, hit.file + ':' + hit.line)),
+        h('div', { className: 'pf-hit-evidence' }, hit.evidence ?? ''),
+        hit.hint === undefined ? null : h('div', { className: 'pf-hit-hint' }, hit.hint))
       const confirmButton = status === 'ready'
         ? h('button', {
             type: 'button', className: 'pf-button ' + (verdict === 'BLOCK' ? 'pf-button-danger' : 'pf-button-primary'),
@@ -599,29 +676,31 @@ window.__ModuleLoader__.load({
                 : h('div', null,
                     h('div', { className: 'pf-verdict' },
                       h('span', { className: 'pf-verdict-badge ' + verdictClass }, verdictText),
+                      h('span', { className: 'pf-risk-text' }, riskText),
                       h('span', { className: 'pf-scan-meta' },
-                        h('span', null, t('summaryLine', summary)),
-                        h('span', null, t('filesScanned', { count: result.filesScanned ?? 0 })),
+                        h('span', null, t('rulesLine', { count: result.ruleCount ?? reviewHits.length + commonHits.length, files: result.filesScanned ?? 0 })),
                         result.cached === true ? h('span', null, t('scanCached')) : null)),
+                    capabilities.length === 0 ? null : h('div', { className: 'pf-caps-block' },
+                      h('div', { className: 'pf-hits-title' }, t('capsTitle')),
+                      h('div', { className: 'pf-caps' },
+                        capabilities.map(key => h('span', { key, className: 'pf-cap' }, t('cap_' + key))))),
+                    comboList.length === 0 ? null : h('div', { className: 'pf-combos-block' },
+                      h('div', { className: 'pf-hits-title' }, t('combosTitle')),
+                      comboList.map((combo, index) => h('div', { key: index, className: 'pf-combo' }, combo.detail))),
                     h('div', { className: 'pf-scan-meta', style: { marginTop: 8 } },
                       h('span', null, hosts.length === 0 ? t('networkNone') : t('networkHosts', { hosts: hosts.join(', ') }))),
-                    hits.length === 0
-                      ? h('div', { className: 'pf-notes', style: { marginTop: 8 } }, t('noHits'))
-                      : h('div', { className: 'pf-hits-block' },
-                          h('div', { className: 'pf-hits-title' }, t('hitsTitle', { count: sortedHits.length })),
-                          h('div', { className: 'pf-hits' },
-                            visibleHits.map((hit, index) => h('div', {
-                              key: index, className: 'pf-hit', 'data-sev': hit.severity,
-                            },
-                              h('div', { className: 'pf-hit-head' },
-                                h('span', { className: 'pf-hit-rule' }, severityLabel(hit.severity, t) + ' · ' + hit.rule),
-                                h('span', { className: 'pf-hit-file' }, hit.file + ':' + hit.line)),
-                              h('div', { className: 'pf-hit-evidence' }, hit.evidence ?? ''),
-                              hit.hint === undefined ? null : h('div', { className: 'pf-hit-hint' }, hit.hint)))),
-                          hiddenHits <= 0 ? null : h('button', {
-                            type: 'button', className: 'pf-link pf-hits-more',
-                            onClick: () => { setShowAll(value => !value) },
-                          }, showAll ? t('showLess') : t('showAllHits', { count: hiddenHits }))),
+                    reviewHits.length > 0
+                      ? h('div', { className: 'pf-hits-block' },
+                          h('div', { className: 'pf-hits-title' }, t('reviewTitle', { count: reviewHits.length })),
+                          h('div', { className: 'pf-hits' }, reviewHits.slice(0, 8).map(renderHit)))
+                      : h('div', { className: 'pf-notes', style: { marginTop: 8 } }, t('riskClean')),
+                    commonHits.length === 0 ? null : h('div', { className: 'pf-hits-block' },
+                      h('div', { className: 'pf-hits-title' }, t('commonTitle', { count: commonHits.length })),
+                      h('div', { className: 'pf-hits' }, visibleCommon.map(renderHit)),
+                      hiddenCommon <= 0 ? null : h('button', {
+                        type: 'button', className: 'pf-link pf-hits-more',
+                        onClick: () => { setShowAll(value => !value) },
+                      }, showAll ? t('showLess') : t('showAllHits', { count: hiddenCommon }))),
                     (result.notes ?? 0) > 0 ? h('div', { className: 'pf-note', style: { marginTop: 6 } }, t('notesLine', { count: result.notes })) : null,
                     recommendations.length === 0 ? null : h('ul', { className: 'pf-recs', style: { marginTop: 8 } },
                       recommendations.slice(0, 4).map((text, index) => h('li', { key: index }, text))))),

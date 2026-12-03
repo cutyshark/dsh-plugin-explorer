@@ -1,0 +1,259 @@
+{
+  "generatedAt": "2026-12-03T00:57:06.549Z",
+  "sample": 286,
+  "limit": 300,
+  "rules": {
+    "http_url": {
+      "packages": 278,
+      "prevalence": 0.972
+    },
+    "env_any": {
+      "packages": 200,
+      "prevalence": 0.6993
+    },
+    "fetch_call": {
+      "packages": 215,
+      "prevalence": 0.7517
+    },
+    "exec_sync": {
+      "packages": 76,
+      "prevalence": 0.2657
+    },
+    "exec_api": {
+      "packages": 236,
+      "prevalence": 0.8252
+    },
+    "ipv4": {
+      "packages": 175,
+      "prevalence": 0.6119
+    },
+    "minified_line": {
+      "packages": 74,
+      "prevalence": 0.2587
+    },
+    "uni_escapes": {
+      "packages": 66,
+      "prevalence": 0.2308
+    },
+    "http_client": {
+      "packages": 198,
+      "prevalence": 0.6923
+    },
+    "fromcharcode": {
+      "packages": 101,
+      "prevalence": 0.3531
+    },
+    "hex_escapes": {
+      "packages": 33,
+      "prevalence": 0.1154
+    },
+    "base64_blob": {
+      "packages": 34,
+      "prevalence": 0.1189
+    },
+    "socket_api": {
+      "packages": 64,
+      "prevalence": 0.2238
+    },
+    "suspicious_tld": {
+      "packages": 132,
+      "prevalence": 0.4615
+    },
+    "ip_obfuscation": {
+      "packages": 160,
+      "prevalence": 0.5594
+    },
+    "data_exfil_heuristic": {
+      "packages": 93,
+      "prevalence": 0.3252
+    },
+    "rm_recursive": {
+      "packages": 111,
+      "prevalence": 0.3881
+    },
+    "read_secrets_paths": {
+      "packages": 61,
+      "prevalence": 0.2133
+    },
+    "cloud_metadata": {
+      "packages": 7,
+      "prevalence": 0.0245
+    },
+    "dynamic_require": {
+      "packages": 86,
+      "prevalence": 0.3007
+    },
+    "ps_iex": {
+      "packages": 6,
+      "prevalence": 0.021
+    },
+    "spawn_call": {
+      "packages": 102,
+      "prevalence": 0.3566
+    },
+    "homedir": {
+      "packages": 137,
+      "prevalence": 0.479
+    },
+    "download_cmd": {
+      "packages": 78,
+      "prevalence": 0.2727
+    },
+    "pipe_to_shell": {
+      "packages": 54,
+      "prevalence": 0.1888
+    },
+    "sandbox_escalation": {
+      "packages": 46,
+      "prevalence": 0.1608
+    },
+    "lifecycle_script": {
+      "packages": 30,
+      "prevalence": 0.1049
+    },
+    "env_in_cmd": {
+      "packages": 11,
+      "prevalence": 0.0385
+    },
+    "char_array": {
+      "packages": 40,
+      "prevalence": 0.1399
+    },
+    "chmod_suid": {
+      "packages": 10,
+      "prevalence": 0.035
+    },
+    "priv_key": {
+      "packages": 1,
+      "prevalence": 0.0035
+    },
+    "path_traversal": {
+      "packages": 86,
+      "prevalence": 0.3007
+    },
+    "pwd_assign": {
+      "packages": 30,
+      "prevalence": 0.1049
+    },
+    "binary_blob": {
+      "packages": 91,
+      "prevalence": 0.3182
+    },
+    "atob_call": {
+      "packages": 33,
+      "prevalence": 0.1154
+    },
+    "env_secret_key": {
+      "packages": 13,
+      "prevalence": 0.0455
+    },
+    "dotfile_write": {
+      "packages": 2,
+      "prevalence": 0.007
+    },
+    "new_function": {
+      "packages": 19,
+      "prevalence": 0.0664
+    },
+    "function_ctor": {
+      "packages": 17,
+      "prevalence": 0.0594
+    },
+    "startup_registry": {
+      "packages": 5,
+      "prevalence": 0.0175
+    },
+    "cmd_launch": {
+      "packages": 17,
+      "prevalence": 0.0594
+    },
+    "ws_url": {
+      "packages": 16,
+      "prevalence": 0.0559
+    },
+    "dns_call": {
+      "packages": 7,
+      "prevalence": 0.0245
+    },
+    "shell_true": {
+      "packages": 22,
+      "prevalence": 0.0769
+    },
+    "cron_persistence": {
+      "packages": 17,
+      "prevalence": 0.0594
+    },
+    "eval_call": {
+      "packages": 6,
+      "prevalence": 0.021
+    },
+    "ps_encoded": {
+      "packages": 6,
+      "prevalence": 0.021
+    },
+    "webhook": {
+      "packages": 3,
+      "prevalence": 0.0105
+    },
+    "node_eval": {
+      "packages": 17,
+      "prevalence": 0.0594
+    },
+    "rc_persistence": {
+      "packages": 3,
+      "prevalence": 0.0105
+    },
+    "gh_token": {
+      "packages": 2,
+      "prevalence": 0.007
+    },
+    "reverse_shell": {
+      "packages": 3,
+      "prevalence": 0.0105
+    },
+    "sk_key": {
+      "packages": 1,
+      "prevalence": 0.0035
+    },
+    "bearer": {
+      "packages": 1,
+      "prevalence": 0.0035
+    },
+    "risky_dependency": {
+      "packages": 1,
+      "prevalence": 0.0035
+    },
+    "write_home": {
+      "packages": 1,
+      "prevalence": 0.0035
+    },
+    "write_system": {
+      "packages": 1,
+      "prevalence": 0.0035
+    },
+    "symlink_escape": {
+      "packages": 2,
+      "prevalence": 0.007
+    },
+    "vm_run": {
+      "packages": 3,
+      "prevalence": 0.0105
+    },
+    "encoded_pipe_sh": {
+      "packages": 1,
+      "prevalence": 0.0035
+    }
+  },
+  "capabilities": {
+    "net": 0.9825,
+    "exec": 0.8636,
+    "env": 0.6993,
+    "obfusc": 0.6818,
+    "exfil": 0.3322,
+    "secrets": 0.5629,
+    "lifecycle": 0.1084,
+    "write": 0.0455,
+    "secretsLeak": 0.1154,
+    "persistence": 0.0699
+  }
+}
