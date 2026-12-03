@@ -117,6 +117,8 @@ check('theme category results are ranked', themed.length > 0 && themed[0].catego
 
 // Empty query enumerates the catalog.
 check('empty query enumerates every entry', plugin.__test.searchEntries(entries, []).length === entries.length)
+const selfHit = plugin.__test.searchEntries(entries, plugin.__test.tokenize('dsh-plugin-explorer'))
+check('search finds the explorer itself', selfHit.length > 0 && selfHit[0].name === 'dsh-plugin-explorer')
 
 // Category filter and sort options.
 const themeOnly = plugin.__test.applyFilters(entries, { category: 'theme', sort: 'hot' })

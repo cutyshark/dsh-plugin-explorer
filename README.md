@@ -57,8 +57,10 @@ shows `Update to vA.B.C`, which opens the same scan dialog and then the standard
 
 ## Data
 
-- Bundled directory: 7,400+ community entries that publish an exact npm version, generated from
-  [dsh-plugin-catalog](https://www.npmjs.com/package/dsh-plugin-catalog) (CC0 1.0).
+- The bundled directory holds 7,400+ community entries that publish an exact npm version,
+  generated from [dsh-plugin-catalog](https://www.npmjs.com/package/dsh-plugin-catalog) (CC0 1.0).
+- The Explorer appends its own manifest entry, so it can be found in its own search before the
+  community catalog indexes it.
 - Each entry carries its package name, version, owner, category, localized description, download
   and star counts, add date, and an icon URL when the index provides one.
 - Regenerate `data/plugins.json` after the upstream index changes:

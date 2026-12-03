@@ -60,6 +60,35 @@ function readBundled() {
   return readFileSync(new URL('./data/plugins.json', import.meta.url), 'utf8')
 }
 
+/** This package's own manifest, used to make the explorer findable in its own search. */
+const SELF_MANIFEST = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+
+const SELF_ENTRY = {
+  name: SELF_MANIFEST.name,
+  version: SELF_MANIFEST.version,
+  owner: 'cutyshark',
+  category: '工具',
+  description: {
+    en: SELF_MANIFEST.description,
+    zh: '在插件页搜索社区插件目录、安装前做安全扫描、按分类筛选并更新已安装插件。',
+  },
+  url: SELF_MANIFEST.homepage ?? 'https://github.com/cutyshark/dsh-plugin-explorer',
+  page: 'https://github.com/cutyshark/dsh-plugin-explorer',
+  stars: 0,
+  downloads: 0,
+  added: '',
+}
+
+/**
+ * The community catalog does not list this package, so search would never find the
+ * explorer itself. Prepend a self entry that tracks this package's manifest.
+ */
+function withSelf(payload) {
+  const plugins = Array.isArray(payload.plugins) ? payload.plugins : []
+  if (plugins.some((plugin) => plugin.name === SELF_ENTRY.name)) return payload
+  return { ...payload, plugins: [...plugins, SELF_ENTRY] }
+}
+
 /**
  * Contribute the catalog, scan, and installed-plugin routes.
  * @param ctx - the Host plugin context.
@@ -70,7 +99,9 @@ export function apply(ctx) {
   let pending
 
   function current() {
-    return refreshed?.json ?? (bundled ??= readBundled())
+    if (refreshed) return refreshed.json
+    bundled ??= JSON.stringify(withSelf(JSON.parse(readBundled())))
+    return bundled
   }
 
   function refresh() {
@@ -79,7 +110,7 @@ export function apply(ctx) {
       if (!response.ok) throw new Error(`upstream answered HTTP ${String(response.status)}`)
       const payload = normalizeCatalog(await response.json())
       payload.source = SOURCE_URL
-      refreshed = { json: JSON.stringify(payload) }
+      refreshed = { json: JSON.stringify(withSelf(payload)) }
     })().finally(() => {
       pending = undefined
     })
