@@ -300,6 +300,7 @@ window.__ModuleLoader__.load({
       .pf-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
       .pf-dialog-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary); }
       .pf-dialog-sub { margin-top: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+            .pf-dialog-desc { margin: 6px 0 0; font-size: 12px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
       .pf-close {
         flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
         color: var(--dsw-alias-label-secondary); font-size: 18px; line-height: 1; cursor: pointer;
@@ -402,9 +403,10 @@ window.__ModuleLoader__.load({
       return data
     }
 
-    async function readScan(name, version) {
+    async function readScan(name, version, spec) {
       const params = { name }
       if (typeof version === 'string' && version !== '') params.version = version
+      if (typeof spec === 'string' && spec !== '') params.spec = spec
       const data = await readJson(urlFor(SCAN_PATH, params))
       if (data === null || typeof data !== 'object' || typeof data.verdict !== 'string') {
         throw new Error('invalid scan document')
@@ -434,7 +436,11 @@ window.__ModuleLoader__.load({
       const entries = []
       for (const item of plugins) {
         if (item === null || typeof item !== 'object') continue
-        if (typeof item.name !== 'string' || typeof item.version !== 'string') continue
+        if (typeof item.name !== 'string') continue
+        const version = typeof item.version === 'string' ? item.version : undefined
+        const spec = typeof item.spec === 'string' && item.spec !== ''
+          ? item.spec
+          : (version !== undefined ? item.name + '@' + version : item.name)
         const description = item.description !== null && typeof item.description === 'object'
           ? { zh: item.description.zh, en: item.description.en }
           : typeof item.description === 'string' ? { en: item.description } : undefined
@@ -443,7 +449,9 @@ window.__ModuleLoader__.load({
         const categoryLower = typeof item.category === 'string' ? item.category.toLowerCase() : ''
         entries.push({
           name: item.name,
-          version: item.version,
+          version,
+          spec,
+          kind: item.kind,
           owner: item.owner,
           category: item.category,
           icon: typeof item.icon === 'string' ? item.icon : undefined,
@@ -556,7 +564,7 @@ window.__ModuleLoader__.load({
       const { entry, install, onScan, onOpen, installed, language, t } = props
       const [broken, setBroken] = useState(false)
       const description = entry.description?.[language] ?? entry.description?.en ?? entry.description?.zh
-      const meta = [entry.owner, categoryLabel(entry.category, language)].filter(Boolean).join(' · ')
+      const meta = [entry.owner, categoryLabel(entry.category, language), entry.kind === 'git' ? 'Git' : undefined].filter(Boolean).join(' · ')
       const metric = entry.downloads > 0
         ? { text: compact.format(entry.downloads), title: t('downloads', { count: entry.downloads.toLocaleString() }) }
         : entry.stars > 0
@@ -567,8 +575,8 @@ window.__ModuleLoader__.load({
       const latest = record !== undefined && typeof record.latest === 'string' ? record.latest : undefined
       const hasUpdate = record !== undefined && record.hasUpdate === true && latest !== undefined
       const startScan = (version) => {
-        if (typeof onScan === 'function') onScan({ entry, version, mode: hasUpdate ? 'update' : 'install' })
-        else if (typeof install === 'function') install({ spec: entry.name + '@' + version, title: entry.name, version })
+        if (typeof onScan === 'function') onScan({ entry, version, spec: entry.spec, mode: hasUpdate ? 'update' : 'install' })
+        else if (typeof install === 'function') install({ spec: entry.spec ?? entry.name + '@' + version, title: entry.name, version })
       }
       return h('div', { className: 'pf-row', 'data-plugin': entry.name },
         h('div', { className: 'pf-avatar' },
@@ -581,7 +589,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pf-main' },
           h('div', { className: 'pf-title-line' },
             h('span', { className: 'pf-name', title: entry.name }, entry.name),
-            h('span', { className: 'pf-version' }, 'v' + entry.version)),
+            entry.version === undefined ? null : h('span', { className: 'pf-version' }, 'v' + entry.version)),
           meta === '' ? null : h('div', { className: 'pf-meta' }, meta),
           description === undefined || description === '' ? null : h('p', { className: 'pf-desc', title: description }, description)),
         h('div', { className: 'pf-side' },
@@ -672,7 +680,14 @@ window.__ModuleLoader__.load({
           h('div', { className: 'pf-dialog-head' },
             h('div', null,
               h('h3', { className: 'pf-dialog-title' }, t('scanTitle')),
-              h('div', { className: 'pf-dialog-sub' }, entry.name + (version ? '@' + version : ''))),
+              h('div', { className: 'pf-dialog-sub' }, [
+                entry.name + (version ? '@' + version : ''),
+                entry.owner,
+                entry.category === undefined ? undefined : categoryLabel(entry.category, currentLanguage()),
+                entry.kind === 'git' ? 'Git' : undefined,
+              ].filter(Boolean).join(' · ')),
+              entry.description === undefined ? null : h('p', { className: 'pf-dialog-desc' },
+                entry.description[currentLanguage()] ?? entry.description.en ?? entry.description.zh)),
             h('button', { type: 'button', className: 'pf-close', 'aria-label': t('cancel'), onClick: onCancel }, '×')),
           h('div', { className: 'pf-dialog-body' },
             status === 'scanning'
@@ -769,7 +784,7 @@ window.__ModuleLoader__.load({
 
       function scanEntry({ entry, version }) {
         setScan({ entry, version, status: 'scanning', result: null, error: null })
-        void readScan(entry.name, version)
+        void readScan(entry.name, version, entry.spec)
           .then(result => {
             setScan(current => current === null || current.entry.name !== entry.name
               ? current
@@ -787,7 +802,7 @@ window.__ModuleLoader__.load({
         const { entry, version } = scan
         setScan(null)
         if (typeof install === 'function') {
-          install({ spec: entry.name + '@' + version, title: entry.name, version })
+          install({ spec: entry.spec ?? entry.name + '@' + version, title: entry.name, version })
           setTimeout(() => { void loadInstalled() }, 3000)
         }
       }

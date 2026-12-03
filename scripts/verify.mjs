@@ -52,8 +52,8 @@ if (process.argv.includes('--scan')) {
 const bundledResponse = await catalogRoute.fetch(new Request('http://127.0.0.1:1/api/plugin-finder/catalog.json'))
 const bundled = JSON.parse(await bundledResponse.text())
 check('bundled route answers 200 json', bundledResponse.status === 200 && bundledResponse.headers.get('content-type').startsWith('application/json'))
-check('bundled payload has 7000+ plugins', Array.isArray(bundled.plugins) && bundled.plugins.length > 7000)
-check('every bundled entry has name and version', bundled.plugins.every(p => typeof p.name === 'string' && p.name !== '' && typeof p.version === 'string' && p.version !== ''))
+check('bundled payload has 10000+ plugins', Array.isArray(bundled.plugins) && bundled.plugins.length > 10000)
+check('every bundled entry has name and an install spec', bundled.plugins.every(p => typeof p.name === 'string' && p.name !== '' && typeof p.spec === 'string' && p.spec !== ''))
 check('entries are sorted by downloads', bundled.plugins.every((p, i) => i === 0 || (bundled.plugins[i - 1].downloads ?? 0) >= (p.downloads ?? 0)))
 
 if (process.argv.includes('--refresh')) {

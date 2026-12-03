@@ -5,10 +5,11 @@ install a matching bundle in one click. Installed bundles are detected and get a
 when a newer version exists.
 
 The plugin adds a **Search** tab next to **Installed**. Typing a name, an author, a category, or a
-keyword filters a bundled directory of installable community bundles; category chips and a sort
-selector narrow the list further. **Install** shows the static safety scan first, then opens the
-normal DSH install confirmation for that exact `name@version`, so compatibility checks and the
-source review stay in the standard flow.
+keyword filters a bundled directory of installable community bundles; category chips (collapsed to
+one row, with a **More** toggle) and a sort selector narrow the list further. **Install** shows the
+static safety scan first, then opens the normal DSH install confirmation for that exact
+`name@version` (npm entries) or `github:owner/repo` spec (Git-only entries), so compatibility
+checks and the source review stay in the standard flow.
 
 ## Use it
 
@@ -28,8 +29,9 @@ Every install is scanned before the confirmation dialog opens. The scanner ports
 [dsh-plugin-gate](https://www.npmjs.com/package/dsh-plugin-gate) 1.3.2 (MIT) under `lib/gate/`,
 then applies an evidence policy of its own in `lib/gate/policy.js`:
 
-- Reads the published npm tarball in memory (npmmirror first, npmjs.com as fallback), decompresses
-  it with `lib/gate/targz.js`, and runs 60 static signature rules from `lib/gate/rules.js`.
+- Reads the published npm tarball in memory (npmmirror first, npmjs.com as fallback), or the
+  repository archive from `codeload.github.com` for Git-only entries, decompresses it with
+  `lib/gate/targz.js`, and runs 60 static signature rules from `lib/gate/rules.js`.
 - Splits hits into evidence tiers: `hard` (reverse shell, encoded download-and-run, persistence),
   `review` (secret access combined with network, writes outside the workspace, downloads), and
   `common` capabilities (HTTP clients, child processes, environment reads, TLS/network references).
@@ -57,8 +59,9 @@ shows `Update to vA.B.C`, which opens the same scan dialog and then the standard
 
 ## Data
 
-- The bundled directory holds 7,400+ community entries that publish an exact npm version,
-  generated from [dsh-plugin-catalog](https://www.npmjs.com/package/dsh-plugin-catalog) (CC0 1.0).
+- The bundled directory holds 12,000+ community entries: npm entries that publish an exact
+  version, plus Git-only entries installed through their `github:owner/repo` spec. Generated from
+  [dsh-plugin-catalog](https://www.npmjs.com/package/dsh-plugin-catalog) (CC0 1.0).
 - The Explorer appends its own manifest entry, so it can be found in its own search before the
   community catalog indexes it.
 - Each entry carries its package name, version, owner, category, localized description, download
@@ -74,8 +77,10 @@ shows `Update to vA.B.C`, which opens the same scan dialog and then the standard
 
 ## Limitations
 
-- Only npm installs are listed: the Plugins page install dialog takes an exact `name@version`, and
-  the upstream catalog's Git-only entries have no pinned commit to install from here.
+- Git-only entries are installed from their `github:owner/repo` spec, so they track the default
+  branch instead of a pinned commit; the scan covers that same archive snapshot.
+- Git scans only support GitHub archive downloads (`codeload.github.com`). Other Git transports are
+  rejected before the install dialog opens.
 - The catalog is third-party content. DSH validates the list format, not the listed projects, and
   the scan plus the install confirmation show the source before anything is installed.
 - The scan reads npm tarballs; Git and local-directory installs through the normal dialog are not

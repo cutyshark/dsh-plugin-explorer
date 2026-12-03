@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { normalizeCatalog } from './lib/catalog.js'
-import { scanPackage } from './lib/gate-scan.js'
+import { scanGit, scanPackage } from './lib/gate-scan.js'
 import { installedWithLatest } from './lib/installed.js'
 
 /** Exact Fetch routes below `/api` the browser reads. */
@@ -25,6 +25,10 @@ const REFRESH_TIMEOUT_MS = 90_000
 /** npm names we are willing to look up (scoped and unscoped). */
 const PACKAGE_NAME = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]{0,213}$/i
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/
+
+/** Git install specs the scanner accepts (GitHub works; other transports are rejected). */
+const GITHUB_SPEC = /^github:[\w.-]+\/[\w.-]+(?:#[\w./-]+)?$/i
+const GIT_SPEC = /^(?:git\+https?:|git@)/i
 const SCAN_TIMEOUT_MS = 60_000
 const SCAN_TIMEOUT = new Error('scan timed out (package too large or an abnormal file blocked the scan)')
 SCAN_TIMEOUT.code = 'ETIMEOUT'
@@ -66,6 +70,8 @@ const SELF_MANIFEST = JSON.parse(readFileSync(new URL('./package.json', import.m
 const SELF_ENTRY = {
   name: SELF_MANIFEST.name,
   version: SELF_MANIFEST.version,
+  spec: `${SELF_MANIFEST.name}@${SELF_MANIFEST.version}`,
+  kind: 'npm',
   owner: 'cutyshark',
   category: '工具',
   description: {
@@ -140,8 +146,21 @@ export function apply(ctx) {
       requestBody: 'buffered',
       fetch: async (request) => {
         const url = new URL(request.url)
+        const spec = (url.searchParams.get('spec') ?? '').trim()
         const name = (url.searchParams.get('name') ?? '').trim()
         const version = (url.searchParams.get('version') ?? '').trim()
+        if (spec !== '') {
+          if (!GITHUB_SPEC.test(spec) && !GIT_SPEC.test(spec) && !spec.startsWith('git+https://github.com/')) {
+            return fail('invalid install spec', 400)
+          }
+          try {
+            const result = await withTimeout(scanGit(spec), SCAN_TIMEOUT_MS)
+            return respond(JSON.stringify(result))
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            return fail(message, error === SCAN_TIMEOUT ? 504 : 502)
+          }
+        }
         if (!PACKAGE_NAME.test(name) || name.includes('..')) {
           return fail('invalid package name', 400)
         }
