@@ -57,6 +57,7 @@ window.__ModuleLoader__.load({
       hitsTitle: '命中规则（{count}）',
       showAllHits: '展开其余 {count} 条',
       showLess: '收起',
+      more: '更多',
       noHits: '未命中任何规则',
       notesLine: '另有 {count} 条扫描提示',
       confirmInstall: '确认安装',
@@ -129,6 +130,7 @@ window.__ModuleLoader__.load({
       hitsTitle: 'Rule hits ({count})',
       showAllHits: 'Show {count} more',
       showLess: 'Show less',
+      more: 'More',
       noHits: 'No rules matched',
       notesLine: '{count} additional scan notes',
       confirmInstall: 'Install',
@@ -211,8 +213,15 @@ window.__ModuleLoader__.load({
       }
       .pf-refresh:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
       .pf-refresh:disabled { opacity: 0.6; cursor: default; }
-      .pf-filters { display: flex; align-items: center; gap: 10px; min-width: 0; }
-      .pf-chips { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; padding-bottom: 2px; scrollbar-width: thin; }
+      .pf-filters { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+      .pf-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; max-height: 30px; overflow: hidden; }
+      .pf-chips[data-expanded="true"] { max-height: none; }
+      .pf-more {
+        flex: none; height: 30px; padding: 0 10px; border-radius: 8px;
+        border: 1px solid var(--dsw-alias-border-l1); background: transparent;
+        color: var(--dsw-alias-label-secondary); font-size: 12px; cursor: pointer;
+      }
+      .pf-more:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
       .pf-chip {
         flex: none; border: 1px solid var(--dsw-alias-border-l1); background: transparent;
         color: var(--dsw-alias-label-secondary); border-radius: 999px; padding: 4px 10px;
@@ -721,6 +730,7 @@ window.__ModuleLoader__.load({
       const [refreshError, setRefreshError] = useState(false)
       const [text, setText] = useState('')
       const [query, setQuery] = useState('')
+      const [chipsOpen, setChipsOpen] = useState(false)
       const [limit, setLimit] = useState(PAGE_SIZE)
       const [category, setCategory] = useState('all')
       const [sort, setSort] = useState('hot')
@@ -798,7 +808,6 @@ window.__ModuleLoader__.load({
           counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1)
         }
         const ranked = [...counts.entries()].sort((left, right) => right[1] - left[1])
-          .slice(0, 14)
           .map(([id, count]) => ({ id, count }))
         if (category !== 'all' && !ranked.some(item => item.id === category)) {
           ranked.push({ id: category, count: counts.get(category) ?? 0 })
@@ -837,7 +846,7 @@ window.__ModuleLoader__.load({
             onClick: () => { void load(true) },
           }, refreshing ? t('refreshing') : t('refresh'))),
         h('div', { className: 'pf-filters' },
-          h('div', { className: 'pf-chips', role: 'tablist', 'aria-label': t('sort') },
+          h('div', { className: 'pf-chips', role: 'tablist', 'aria-label': t('sort'), 'data-expanded': chipsOpen ? 'true' : 'false' },
             h('button', {
               type: 'button', className: 'pf-chip', 'data-active': category === 'all' ? 'true' : 'false',
               onClick: () => { setCategory('all') },
@@ -847,6 +856,10 @@ window.__ModuleLoader__.load({
               'data-active': category === item.id ? 'true' : 'false',
               onClick: () => { setCategory(category === item.id ? 'all' : item.id) },
             }, categoryLabel(item.id, language) + ' ' + item.count))),
+          h('button', {
+            type: 'button', className: 'pf-more', 'aria-expanded': chipsOpen ? 'true' : 'false',
+            onClick: () => { setChipsOpen(value => !value) },
+          }, chipsOpen ? t('showLess') : t('more')),
           h('select', {
             className: 'pf-sort', value: sort, 'aria-label': t('sort'),
             onChange: event => { setSort(event.target.value) },

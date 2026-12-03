@@ -1,0 +1,6 @@
+url: https://github.com/cutyshark/dsh-plugin-explorer
+name: cutyshark/dsh-plugin-explorer
+category: market
+description:
+  en: Search the community plugin catalog, run a pre-install safety scan, and update installed bundles from the Plugins page.
+  zh: 在插件页搜索社区插件目录、安装前做安全扫描、按分类筛选并更新已安装插件。
